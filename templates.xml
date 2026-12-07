@@ -1,0 +1,50 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <!-- The game's flight point pin under a name of its own, so the game and flight_paths.lua
+         each remove only their own pins (the map removes pins by template name). -->
+    <Frame name="FlightHubFlightPointPinTemplate" inherits="FlightPointPinTemplate" virtual="true"/>
+
+    <!-- A row of plain, wrapping text in the settings list. The text is set in options.lua. -->
+    <Frame name="FlightHubSettingsTextTemplate" virtual="true">
+        <Size y="64"/>
+        <Layers>
+            <Layer level="OVERLAY">
+                <FontString parentKey="Text" inherits="GameFontHighlight" justifyH="LEFT" justifyV="TOP">
+                    <Anchors>
+                        <Anchor point="TOPLEFT" x="37" y="-4"/>
+                        <Anchor point="RIGHT" x="-20"/>
+                    </Anchors>
+                </FontString>
+            </Layer>
+        </Layers>
+    </Frame>
+
+    <!-- The same row, one line high, for a note and the lines of the changelog. -->
+    <Frame name="FlightHubSettingsLineTemplate" inherits="FlightHubSettingsTextTemplate" virtual="true">
+        <Size y="20"/>
+    </Frame>
+
+    <!-- The same row, three lines high, for the explaining text under an option. -->
+    <Frame name="FlightHubSettingsDescriptionTemplate" inherits="FlightHubSettingsTextTemplate" virtual="true">
+        <Size y="62"/>
+    </Frame>
+
+    <!-- The About section: the addon's icon with the lines of text beside it. -->
+    <Frame name="FlightHubSettingsAboutTemplate" virtual="true">
+        <Size y="64"/>
+        <Layers>
+            <Layer level="OVERLAY">
+                <Texture parentKey="Icon">
+                    <Size x="48" y="48"/>
+                    <Anchors>
+                        <Anchor point="TOPLEFT" x="37" y="-8"/>
+                    </Anchors>
+                </Texture>
+                <FontString parentKey="Text" inherits="GameFontHighlight" justifyH="LEFT" spacing="2">
+                    <Anchors>
+                        <Anchor point="LEFT" relativeKey="$parent.Icon" relativePoint="RIGHT" x="12"/>
+                    </Anchors>
+                </FontString>
+            </Layer>
+        </Layers>
+    </Frame>
+</Ui>
