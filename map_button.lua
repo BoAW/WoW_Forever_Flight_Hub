@@ -16,7 +16,11 @@
 --   getPlace    function() that returns the kept place, or nil
 --   setPlace    function(place) that keeps a place, or forgets it when place is nil
 
-local VERSION = 1
+local _, ns = ...
+local L = ns.L
+
+-- 2: the button's texts follow the game's language.
+local VERSION = 2
 
 local lib = _G.ForeverMapButton
 if lib and lib.version >= VERSION then
@@ -130,9 +134,9 @@ local function ShowTooltip(self)
             table.insert(names, addon.name)
         end
         GameTooltip:AddLine(table.concat(names, ", "))
-        GameTooltip:AddLine("Click to choose what the map shows.", 1, 1, 1)
+        GameTooltip:AddLine(L["Click to choose what the map shows."], 1, 1, 1)
     end
-    GameTooltip:AddLine("Shift and drag to move the button.", 1, 1, 1)
+    GameTooltip:AddLine(L["Shift and drag to move the button."], 1, 1, 1)
     GameTooltip:Show()
 end
 

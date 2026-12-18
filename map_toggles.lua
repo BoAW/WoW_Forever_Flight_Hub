@@ -15,7 +15,11 @@
 --   onSizeChanged (optional) function() called when the box is folded up or out
 -- An addon calls ForeverMapToggles.Update() when one of its values changes elsewhere.
 
-local VERSION = 2
+local _, ns = ...
+local L = ns.L
+
+-- 3: the box's texts follow the game's language.
+local VERSION = 3
 
 local lib = _G.ForeverMapToggles
 if lib and lib.version >= VERSION then
@@ -28,7 +32,7 @@ _G.ForeverMapToggles = lib
 local ROW_HEIGHT = 24
 local PADDING = 4
 local FOLD_BUTTON_SIZE = 16
-local TITLE = "Map options"
+local TITLE = L["Map options"]
 
 local SHOWN_MAP_TYPES = {
     [Enum.UIMapType.World] = true,
@@ -151,7 +155,7 @@ local function ShowTooltip(toggle)
     GameTooltip:SetOwner(lib.box, "ANCHOR_RIGHT")
     GameTooltip:AddLine(toggle.label)
     GameTooltip:AddLine(toggle.tooltip, 1, 1, 1, true)
-    GameTooltip:AddLine("Shift and drag to move.", 1, 1, 1)
+    GameTooltip:AddLine(L["Shift and drag to move."], 1, 1, 1)
     GameTooltip:Show()
 end
 
@@ -215,7 +219,7 @@ local function CreateBox()
     -- Between the checkboxes the box only says how to move it.
     box:SetScript("OnEnter", function()
         GameTooltip:SetOwner(box, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Shift and drag to move.", 1, 1, 1)
+        GameTooltip:AddLine(L["Shift and drag to move."], 1, 1, 1)
         GameTooltip:Show()
     end)
     box:SetScript("OnLeave", HideTooltip)
@@ -237,7 +241,7 @@ local function CreateBox()
     end)
     fold:SetScript("OnEnter", function()
         GameTooltip:SetOwner(box, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(IsCollapsed() and "Unfold the box" or "Fold the box up")
+        GameTooltip:AddLine(IsCollapsed() and L["Unfold the box"] or L["Fold the box up"])
         GameTooltip:Show()
     end)
     fold:SetScript("OnLeave", HideTooltip)

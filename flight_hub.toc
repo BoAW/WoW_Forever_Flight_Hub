@@ -1,14 +1,30 @@
 ## Interface: 16001
-## Version: 0.1.0
+## Version: 0.2.0
 ## Title: Flight Hub
 ## Author: Féone Hunt - EU - PVE
 ## Notes: Flight paths on the zone maps, and the way along the roads to the nearest ones. Options: /flighthub
+## Notes-deDE: Flugpunkte auf den Zonenkarten und der Weg entlang der Straßen zu den nächsten. Optionen: /flighthub
+## Notes-frFR: Points de vol sur les cartes de zone, et le chemin le long des routes vers les plus proches. Options : /flighthub
+## Notes-koKR: 지역 지도의 비행 경로와 가장 가까운 비행 경로까지 길을 따라가는 경로. 설정: /flighthub
+## Notes-ptBR: Mestres de voo nos mapas de zona e o caminho pelas estradas até os mais próximos. Opções: /flighthub
+## Notes-ruRU: Точки полётов на картах зон и путь по дорогам к ближайшим. Настройки: /flighthub
+## Notes-zhCN: 区域地图上的飞行点，以及沿道路前往最近飞行点的路线。选项：/flighthub
+## Notes-zhTW: 區域地圖上的飛行點，以及沿道路前往最近飛行點的路線。選項：/flighthub
 ## SavedVariables: FlightHubDB
 
+locales\locales.lua
+locales\deDE.lua
+locales\frFR.lua
+locales\koKR.lua
+locales\ptBR.lua
+locales\ruRU.lua
+locales\zhCN.lua
+locales\zhTW.lua
 map_button.lua
 map_toggles.lua
 core.lua
 flight_paths.lua
+data\roads.lua
 road_drawing.lua
 road_route.lua
 arrow.lua

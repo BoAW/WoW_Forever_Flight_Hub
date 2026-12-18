@@ -1,4 +1,5 @@
 local _, ns = ...
+local L = ns.L
 
 -- Known and, if chosen, undiscovered flight paths on the zone maps where the game itself does
 -- not show them (C_TaxiMap.ShouldMapShowTaxiNodes is false there on this server). Built on the
@@ -34,7 +35,7 @@ local DRUID_ONLY_TAXI_NODES = {
     [62] = true, -- Nighthaven, Moonglade (Alliance)
     [63] = true, -- Nighthaven, Moonglade (Horde)
 }
-local DRUID_ONLY_DESCRIPTION = "Druids only"
+local DRUID_ONLY_DESCRIPTION = L["Druids only"]
 
 -- Whether the player's class may use a flight path at all.
 function ns.IsTaxiNodeForPlayerClass(nodeID)
@@ -43,7 +44,7 @@ function ns.IsTaxiNodeForPlayerClass(nodeID)
     end
     return true
 end
-local PLAGUEWOOD_TOWER_DESCRIPTION = "Flights to the other towers\nwhen your faction controls Plaguewood Tower"
+local PLAGUEWOOD_TOWER_DESCRIPTION = L["Flights to the other towers\nwhen your faction controls Plaguewood Tower"]
 -- The area POI the game shows on the map while a faction controls Plaguewood Tower (AreaPOI;
 -- the contested and progressing POIs are not control).
 local PLAGUEWOOD_TOWER_CONTROLLED_POIS = {

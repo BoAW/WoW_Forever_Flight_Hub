@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0 - 18 December 2026
+
+- Roads for most zones of Kalimdor and the Eastern Kingdoms come with Flight Hub. They are added once beside the roads you have drawn, and can be moved and deleted like your own.
+- Record a road where you walk with the Record button in the road drawing box or `/flighthub road record`: points only where the way bends, joined to the roads already drawn when you come near them. Nothing is recorded while you fly, are dead or are in a dungeon.
+
 ## 0.1.0 - 7 December 2026
 
 - Known and undiscovered flight paths on the zone maps, moved here from Mini Tweaker.

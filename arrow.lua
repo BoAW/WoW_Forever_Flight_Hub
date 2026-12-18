@@ -1,4 +1,5 @@
 local _, ns = ...
+local L = ns.L
 
 -- The arrow that shows the way along the roads to the flight path being followed, chosen by
 -- clicking a flight path on a zone map (road_route.lua). It stands under the minimap with the
@@ -94,10 +95,10 @@ local function Update(elapsed)
     if not followed then
         shownAngle = nil
         arrow:Hide()
-        distanceText:SetText(status or "")
+        distanceText:SetText(status and L[status] or "")
         return
     end
-    distanceText:SetText(("%d yards"):format(math.floor(followed.yards + 0.5)))
+    distanceText:SetText(L["%d yards"]:format(math.floor(followed.yards + 0.5)))
 
     local mapID, _, x, y = ns.PlayerPosition()
     local facing = GetPlayerFacing()
@@ -204,12 +205,12 @@ local function OpenSizeBox()
         if sizeBox.SetDontSavePosition then
             sizeBox:SetDontSavePosition(true)
         end
-        sizeBox.TitleText:SetText("Flight Hub arrow")
-        sizeBox.arrowSlider = CreateSlider("FlightHubArrowSizeSlider", "Arrow", -52, ARROW_SIZE_MIN, ARROW_SIZE_MAX,
+        sizeBox.TitleText:SetText(L["Flight Hub arrow"])
+        sizeBox.arrowSlider = CreateSlider("FlightHubArrowSizeSlider", L["Arrow"], -52, ARROW_SIZE_MIN, ARROW_SIZE_MAX,
             ArrowSize, function(value)
                 FlightHubDB.arrowSize = value
             end)
-        sizeBox.textSlider = CreateSlider("FlightHubArrowTextSizeSlider", "Text", -100, TEXT_SIZE_MIN, TEXT_SIZE_MAX,
+        sizeBox.textSlider = CreateSlider("FlightHubArrowTextSizeSlider", L["Text"], -100, TEXT_SIZE_MIN, TEXT_SIZE_MAX,
             TextSize, function(value)
                 FlightHubDB.arrowTextSize = value
             end)
@@ -254,15 +255,15 @@ end
 
 local function ShowMenu()
     MenuUtil.CreateContextMenu(frame, function(_, root)
-        root:CreateTitle("Flight Hub arrow")
-        root:CreateButton(FlightHubDB.arrowLocked and "Unlock" or "Lock", function()
+        root:CreateTitle(L["Flight Hub arrow"])
+        root:CreateButton(FlightHubDB.arrowLocked and L["Unlock"] or L["Lock"], function()
             FlightHubDB.arrowLocked = not FlightHubDB.arrowLocked
         end)
         root:CreateDivider()
-        root:CreateButton("Size...", OpenSizeBox)
-        root:CreateButton("Background colour...", OpenColourPicker)
+        root:CreateButton(L["Size..."], OpenSizeBox)
+        root:CreateButton(L["Background colour..."], OpenColourPicker)
         root:CreateDivider()
-        root:CreateButton("Stop following", ns.StopFollowing)
+        root:CreateButton(L["Stop following"], ns.StopFollowing)
     end)
 end
 
@@ -327,11 +328,11 @@ function ns.SetupArrow()
     frame:SetScript("OnEnter", function()
         GameTooltip:SetOwner(frame, "ANCHOR_BOTTOM")
         GameTooltip:SetText("Flight Hub")
-        GameTooltip:AddLine("Points along the roads to the flight path you follow.", 1, 1, 1, true)
+        GameTooltip:AddLine(L["Points along the roads to the flight path you follow."], 1, 1, 1, true)
         if not FlightHubDB.arrowLocked then
-            GameTooltip:AddLine("Shift and drag to move it.", 1, 1, 1, true)
+            GameTooltip:AddLine(L["Shift and drag to move it."], 1, 1, 1, true)
         end
-        GameTooltip:AddLine("Right-click for its menu.", 1, 1, 1, true)
+        GameTooltip:AddLine(L["Right-click for its menu."], 1, 1, 1, true)
         GameTooltip:Show()
     end)
     frame:SetScript("OnLeave", function()

@@ -9,6 +9,7 @@ Draw the roads on the zone maps once, and Flight Hub draws the way from where yo
 - **Flight paths on the zone maps** - the flight paths you know, and if you like the ones you have not found yet, on the zone maps where the game itself does not show them.
 - **Factions** - show the Alliance flight paths, the Horde flight paths, those for both, or any mix of them.
 - **Draw the roads** - click along the roads on a zone map to draw them. Drag a point to move it, click a line to add a point in it, and right-click a point or a line to delete it. Hold down Shift and drag the map to move around a zoomed-in map while you draw.
+- **Record a road where you walk** - click **Record** in the road drawing box on the map, or type `/flighthub road record`, and a road is drawn where your character walks, also where the map shows no road. Points are added only where the way bends, so a straight stretch is a single line. When you come within 15 yards of a road already drawn, the new road is joined to it, and no points are added while you walk along it. Nothing is recorded while you fly, are dead or are in a dungeon, and a portal or a hearthstone starts a new road. Turn it off before you take a boat or a zeppelin, or the way across the water is recorded too.
 - **The way to the nearest flight paths** - lines along the roads from you to the three nearest flight masters of your own faction or of no faction, known or not yet found, in blue, green and orange, each with its name and the distance. They are shown on every zone map of the continent you are on and follow you as you move.
 - **Follow the way with an arrow** - click a flight path on a zone map to follow the way to it. An arrow under the minimap points along the roads to where you should go next, with the name and the distance. The way you follow is drawn thicker on the map, in purple when it is not one of the three nearest. The arrow goes away when you get there or take a flight. Hold down Shift and drag the arrow to move it. Right-click it for its menu: lock it, choose the size of the arrow and its text and the background colour, or stop following. Clicking the flight path again also stops following, and so does turning Ways to nearest flight paths off.
 - **The way on the minimap** - the way you follow is also drawn as a line on the minimap. It turns with the minimap when Rotate Minimap is on. The arrow and the line on the minimap can each be turned on and off.
@@ -28,10 +29,11 @@ Draw the roads on the zone maps once, and Flight Hub draws the way from where yo
 
 1. Open the world map and go to a zone. The flight paths are shown there.
 2. Type `/flighthub road draw` to start drawing roads. Click along a road on the zone map; each click adds a point and a line from the point before. Click **End road** in the box on the map to start a new road, and type `/flighthub road draw` again to stop drawing.
-3. To join a road in one zone to the same road in the next, put a point at the edge of the zone, go to the next zone, and click the same place there.
-4. Tick **Ways to nearest flight paths** in the menu of the button on the map.
-5. Point at a flight path to see its distance along the roads.
-6. Click a flight path to follow the way to it with the arrow.
+3. Or click **Record** in the box on the map, or type `/flighthub road record`, and walk the way: the road is drawn where you go. Click **Stop recording**, or type the command again, to stop. The points can be moved and deleted afterwards like the ones you click.
+4. To join a road in one zone to the same road in the next, put a point at the edge of the zone, go to the next zone, and click the same place there.
+5. Tick **Ways to nearest flight paths** in the menu of the button on the map.
+6. Point at a flight path to see its distance along the roads.
+7. Click a flight path to follow the way to it with the arrow.
 
 The roads are saved when you type `/reload` or log out.
 
@@ -41,6 +43,7 @@ The roads are saved when you type `/reload` or log out.
 | --- | --- |
 | `/flighthub` | Opens the Flight Hub page in the options. |
 | `/flighthub road draw` | Turns drawing roads on the zone maps on and off. |
+| `/flighthub road record` | Turns recording a road where you walk on and off. |
 
 ## With Mini Tweaker or Pet Map
 

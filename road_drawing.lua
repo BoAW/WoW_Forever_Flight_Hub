@@ -1,10 +1,12 @@
 local _, ns = ...
+local L = ns.L
 
 -- Drawing roads on the zone maps, as the base for finding the nearest flight path along the
 -- roads. /flighthub road draw turns drawing on and off. While it is on, a click on a zone map adds
 -- a point and a line from the point before; a click on a point already there joins the road
 -- to it, which makes a junction. Points in neighbouring zones are shown too, so a road is
--- joined across a zone border by clicking its point there.
+-- joined across a zone border by clicking its point there. /flighthub road record draws a road
+-- where the player walks instead (see Recording below).
 --
 -- The roads are kept in FlightHubDB.roads as a network:
 --   nodes    = points by id, { m = map ID, x, y } (x and y are the zone map coordinates / 100)
@@ -23,12 +25,23 @@ local LINE_COLOR = { 0.80, 0.05, 0.05 }
 local POINT_COLOR = { 0.55, 0.0, 0.0 }
 local CURRENT_COLOR = { 0.05, 0.65, 0.05 }
 
+local RECORD_BEND_YARDS = 10  -- while recording, a point is added where the way bends more than this
+local RECORD_SAMPLE_YARDS = 3 -- while recording, where the player walks is kept every few yards
+local RECORD_JUMP_YARDS = 60  -- moving further than this between two checks ends the road (a portal)
+local RECORD_INTERVAL = 0.5   -- seconds between checks of where you are while recording
+
 local drawing = false
+local recording = false      -- drawing a road where the player walks (/flighthub road record)
+local onRoad = false         -- while recording: walking on a road already drawn
+local roadPlace              -- while recording on a road: the nearest place on it
+local lastPlayerSpot         -- while recording: where the player was at the last check
+local trail = {}             -- while recording: the spots walked since the last point
 local currentNode            -- the point the next line starts from, or nil
 local history = {}           -- copies of the roads before each change this session, for Undo
 local worlds = {}            -- world positions of points, by node id, for this session
 
-local mapDrawing, clickCatcher, box
+local mapDrawing, clickCatcher, box, recordButton
+local UpdateRecordButton     -- set below, by the box
 
 -- Goes up by one each time the roads change, so work built on them knows to start over.
 ns.roadsVersion = 0
@@ -223,9 +236,10 @@ end
 
 local function UpdateDrawing()
     mapDrawing.Begin()
-    local mapID = drawing and ShownZoneMapID()
+    -- While recording, the roads and the box are shown, but clicks only draw while drawing is on.
+    local mapID = (drawing or recording) and ShownZoneMapID()
     box:SetShown(mapID and true or false)
-    clickCatcher:SetShown(mapID and true or false)
+    clickCatcher:SetShown(mapID and drawing and true or false)
     if not mapID then
         return
     end
@@ -360,6 +374,69 @@ local function NewNode(mapID, x, y)
     roads.nextNode = id + 1
     roads.nodes[id] = { m = mapID, x = Round(x), y = Round(y) }
     return id
+end
+
+-- Adds the roads that come with Flight Hub (data/roads.lua) to the drawn roads, as new points
+-- beside the ones there. Each point and line is added only once, kept by its key in the saved
+-- data, so one that was deleted while drawing does not come back.
+function ns.AddRoadsFromFile()
+    local data = ns.ROADS_FROM_FILE
+    if not data then
+        return
+    end
+    local roads = Roads()
+    local addedPoints = FlightHubDB.roadPointsFromFile or {}
+    FlightHubDB.roadPointsFromFile = addedPoints
+    local addedLines = FlightHubDB.roadLinesFromFile or {}
+    FlightHubDB.roadLinesFromFile = addedLines
+    local changed = false
+    -- The points already drawn, by spot, so a point from the file on the same spot (one the
+    -- file was copied from) is joined to it instead of being added twice.
+    local bySpot = {}
+    local function Spot(mapID, x, y)
+        return mapID .. ":" .. Round(x) .. ":" .. Round(y)
+    end
+    for id, node in pairs(roads.nodes) do
+        bySpot[Spot(node.m, node.x, node.y)] = id
+    end
+    for key, point in pairs(data.points) do
+        if not addedPoints[key] then
+            local existing = bySpot[Spot(point[1], point[2], point[3])]
+            if existing then
+                addedPoints[key] = existing
+            else
+                addedPoints[key] = NewNode(point[1], point[2], point[3])
+                changed = true
+            end
+        end
+    end
+    -- The lines already drawn, so a line from the file between the same two points is not
+    -- added twice.
+    local joined = {}
+    for _, edge in ipairs(roads.edges) do
+        joined[edge.a .. "|" .. edge.b] = true
+        joined[edge.b .. "|" .. edge.a] = true
+    end
+    for _, road in ipairs(data.roads) do
+        for index = 2, #road do
+            local a, b = road[index - 1], road[index]
+            local lineKey = a < b and (a .. "|" .. b) or (b .. "|" .. a)
+            if not addedLines[lineKey] then
+                addedLines[lineKey] = true
+                local nodeA, nodeB = addedPoints[a], addedPoints[b]
+                if nodeA and nodeB and roads.nodes[nodeA] and roads.nodes[nodeB]
+                        and not joined[nodeA .. "|" .. nodeB] then
+                    table.insert(roads.edges, { a = nodeA, b = nodeB })
+                    joined[nodeA .. "|" .. nodeB] = true
+                    joined[nodeB .. "|" .. nodeA] = true
+                    changed = true
+                end
+            end
+        end
+    end
+    if changed then
+        RoadsChanged()
+    end
 end
 
 local function Changed()
@@ -520,6 +597,7 @@ end
 
 local function EndRoad()
     currentNode = nil
+    onRoad, roadPlace, lastPlayerSpot, trail = false, nil, nil, {}
     UpdateDrawing()
 end
 
@@ -527,28 +605,340 @@ end
 local function Undo()
     local copy = table.remove(history)
     if not copy then
-        Say("there is nothing to undo since the last /reload.")
+        Say(L["there is nothing to undo since the last /reload."])
         return
     end
     local roads = Roads()
     roads.nodes, roads.edges, roads.nextNode = copy.nodes, copy.edges, copy.nextNode
     currentNode = copy.currentNode
+    onRoad, roadPlace, trail = false, nil, {}
     wipe(worlds)
     Changed()
 end
 
+-- Recording: /flighthub road record draws a road where the player walks. Points are added only
+-- where the way bends, so a straight way is one line. Coming within SNAP_YARDS of a road
+-- already drawn joins the recorded road to it; while walking along it, no points are added, and
+-- leaving it starts the next part from the nearest place on it.
+
+local recorder
+
+-- The zone map the player is on (a cave or a part of a city counts as its zone), or nil.
+local function PlayerZoneMap()
+    local mapID = C_Map.GetBestMapForUnit("player")
+    while mapID do
+        local mapInfo = C_Map.GetMapInfo(mapID)
+        if not mapInfo or mapInfo.mapType < Enum.UIMapType.Zone then
+            return nil
+        end
+        if mapInfo.mapType == Enum.UIMapType.Zone then
+            return mapID
+        end
+        mapID = mapInfo.parentMapID
+    end
+    return nil
+end
+
+-- The player's zone map and place on it, and continent and world position: mapID, x, y,
+-- continentID, worldX, worldY. Nil where no road can be drawn.
+local function PlayerSpot()
+    local mapID = PlayerZoneMap()
+    local position = mapID and C_Map.GetPlayerMapPosition(mapID, "player")
+    if not position then
+        return nil
+    end
+    local x, y = position:GetXY()
+    local continentID, worldX, worldY = ns.MapToWorld(mapID, x, y)
+    if not continentID then
+        return nil
+    end
+    return mapID, x, y, continentID, worldX, worldY
+end
+
+local function Yards(ax, ay, bx, by)
+    return math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2)
+end
+
+-- The nearest place on the drawn roads within SNAP_YARDS of a world position: a point, or else
+-- a place on a line. The point skip and its lines are left out, so the road being recorded
+-- does not join itself where it was just drawn. Returns { node = id } or
+-- { a = id, b = id, x = worldX, y = worldY }, or nil.
+local function RoadPlaceNear(continentID, worldX, worldY, skip)
+    local roads = Roads()
+    local nearestID, nearestYards
+    for id in pairs(roads.nodes) do
+        if id ~= skip then
+            local nodeContinent, nodeX, nodeY = ns.RoadNodeWorld(id)
+            if nodeContinent == continentID then
+                local yards = Yards(nodeX, nodeY, worldX, worldY)
+                if yards <= SNAP_YARDS and (not nearestYards or yards < nearestYards) then
+                    nearestID, nearestYards = id, yards
+                end
+            end
+        end
+    end
+    if nearestID then
+        return { node = nearestID }
+    end
+
+    local nearest
+    for _, edge in ipairs(roads.edges) do
+        if edge.a ~= skip and edge.b ~= skip then
+            local continentA, ax, ay = ns.RoadNodeWorld(edge.a)
+            local continentB, bx, by = ns.RoadNodeWorld(edge.b)
+            if continentA == continentID and continentB == continentID then
+                local dx, dy = bx - ax, by - ay
+                local lengthSquared = dx * dx + dy * dy
+                if lengthSquared > 0 then
+                    local t = ((worldX - ax) * dx + (worldY - ay) * dy) / lengthSquared
+                    if t > 0 and t < 1 then
+                        local px, py = ax + t * dx, ay + t * dy
+                        local yards = Yards(px, py, worldX, worldY)
+                        if yards <= SNAP_YARDS and (not nearestYards or yards < nearestYards) then
+                            nearestYards = yards
+                            nearest = { a = edge.a, b = edge.b, x = px, y = py }
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return nearest
+end
+
+-- The point at a place on the roads, splitting its line with a new point on the player's map
+-- when it is not a point already. Nil if the line is gone.
+local function NodeAtRoadPlace(place, mapID, continentID)
+    local roads = Roads()
+    if place.node then
+        return roads.nodes[place.node] and place.node or nil
+    end
+    for index, edge in ipairs(roads.edges) do
+        if edge.a == place.a and edge.b == place.b then
+            local x, y = ns.WorldToMap(continentID, place.x, place.y, mapID)
+            if not x then
+                return nil
+            end
+            table.remove(roads.edges, index)
+            local id = NewNode(mapID, x, y)
+            table.insert(roads.edges, { a = edge.a, b = id })
+            table.insert(roads.edges, { a = id, b = edge.b })
+            return id
+        end
+    end
+    return nil
+end
+
+-- The distance in yards from a world position to the line from a to b.
+local function LineYards(px, py, ax, ay, bx, by)
+    local dx, dy = bx - ax, by - ay
+    local lengthSquared = dx * dx + dy * dy
+    local t = 0
+    if lengthSquared > 0 then
+        t = math.max(0, math.min(1, ((px - ax) * dx + (py - ay) * dy) / lengthSquared))
+    end
+    return Yards(px, py, ax + t * dx, ay + t * dy)
+end
+
+-- Adds points at the bends of the way walked since the last point, so every place walked is
+-- within RECORD_BEND_YARDS of the lines. The way goes on to toX, toY. A straight way gets no
+-- points. Returns true when points were added.
+local function AddBends(continentID, toX, toY)
+    local added = false
+    while currentNode and #trail > 0 do
+        local nodeContinent, nodeX, nodeY = ns.RoadNodeWorld(currentNode)
+        if nodeContinent ~= continentID then
+            break
+        end
+        local bend, bendYards = nil, RECORD_BEND_YARDS
+        for index, spot in ipairs(trail) do
+            local yards = LineYards(spot.worldX, spot.worldY, nodeX, nodeY, toX, toY)
+            if yards > bendYards then
+                bend, bendYards = index, yards
+            end
+        end
+        if not bend then
+            break
+        end
+        SaveForUndo()
+        local spot = trail[bend]
+        local id = NewNode(spot.mapID, spot.x, spot.y)
+        table.insert(Roads().edges, { a = currentNode, b = id })
+        currentNode = id
+        for _ = 1, bend do
+            table.remove(trail, 1)
+        end
+        added = true
+    end
+    return added
+end
+
+-- Ends the road being recorded, so the next point starts a new one. The way walked since the
+-- last point is finished with a point where it ends. A lone first point that got no line is
+-- removed.
+local function EndRecordedRoad()
+    local last = trail[#trail]
+    if currentNode and last then
+        AddBends(last.continentID, last.worldX, last.worldY)
+        local nodeContinent, nodeX, nodeY = ns.RoadNodeWorld(currentNode)
+        if nodeContinent == last.continentID
+                and Yards(nodeX, nodeY, last.worldX, last.worldY) >= RECORD_SAMPLE_YARDS then
+            SaveForUndo()
+            local id = NewNode(last.mapID, last.x, last.y)
+            table.insert(Roads().edges, { a = currentNode, b = id })
+            currentNode = id
+        end
+        Changed()
+    end
+    local lone = currentNode
+    currentNode = nil
+    trail = {}
+    onRoad, roadPlace, lastPlayerSpot = false, nil, nil
+    if lone and not IsNodeUsed(lone) then
+        RemoveNode(lone)
+        Changed()
+    end
+end
+
+local function RecordStep()
+    if UnitOnTaxi("player") or UnitIsDeadOrGhost("player") or IsInInstance() or IsFlying() then
+        if currentNode or onRoad or lastPlayerSpot then
+            EndRecordedRoad()
+            UpdateDrawing()
+        end
+        return
+    end
+    local mapID, x, y, continentID, worldX, worldY = PlayerSpot()
+    if not mapID then
+        return
+    end
+
+    -- A jump (a portal, a hearthstone, another continent) ends the road where it was before.
+    local last = lastPlayerSpot
+    if last and (last[1] ~= continentID or Yards(last[2], last[3], worldX, worldY) > RECORD_JUMP_YARDS) then
+        EndRecordedRoad()
+    end
+    lastPlayerSpot = { continentID, worldX, worldY }
+
+    local place = RoadPlaceNear(continentID, worldX, worldY, currentNode)
+
+    if onRoad then
+        if place then
+            roadPlace = place
+            return
+        end
+        -- Leaving the road: the new road starts from the nearest place on it.
+        local leaveFrom = roadPlace
+        onRoad, roadPlace, trail = false, nil, {}
+        if leaveFrom then
+            if not leaveFrom.node then
+                SaveForUndo()
+            end
+            currentNode = NodeAtRoadPlace(leaveFrom, mapID, continentID)
+            if currentNode then
+                Changed()
+                return
+            end
+        end
+    elseif place then
+        -- Coming onto a road: the recorded road is joined to it, with its bends on the way there.
+        if currentNode then
+            local placeX, placeY = place.x, place.y
+            if place.node then
+                local _
+                _, placeX, placeY = ns.RoadNodeWorld(place.node)
+            end
+            AddBends(continentID, placeX, placeY)
+            SaveForUndo()
+            local id = NodeAtRoadPlace(place, mapID, continentID)
+            if id and id ~= currentNode and not HasEdge(currentNode, id) then
+                table.insert(Roads().edges, { a = currentNode, b = id })
+            end
+            currentNode = nil
+            Changed()
+        end
+        trail = {}
+        onRoad, roadPlace = true, place
+        return
+    end
+
+    if not currentNode then
+        SaveForUndo()
+        currentNode = NewNode(mapID, x, y)
+        trail = {}
+        Changed()
+        return
+    end
+    -- The way walked is kept as spots a few yards apart; points are added only where it bends.
+    local previous = trail[#trail]
+    local fromX, fromY
+    if previous then
+        fromX, fromY = previous.worldX, previous.worldY
+    else
+        local _
+        _, fromX, fromY = ns.RoadNodeWorld(currentNode)
+    end
+    if Yards(fromX, fromY, worldX, worldY) < RECORD_SAMPLE_YARDS then
+        return
+    end
+    table.insert(trail, { mapID = mapID, x = x, y = y, continentID = continentID, worldX = worldX, worldY = worldY })
+    if AddBends(continentID, worldX, worldY) then
+        Changed()
+    end
+end
+
+-- Turns recording the way the player walks as a road on or off.
+function ns.SetRoadRecording(on)
+    if not mapDrawing then
+        Say(L["the world map is not ready yet."])
+        return
+    end
+    if recording == on then
+        return
+    end
+    recording = on
+    EndRecordedRoad()
+    if not recorder then
+        recorder = CreateFrame("Frame")
+        local elapsed = 0
+        recorder:SetScript("OnUpdate", function(_, seconds)
+            elapsed = elapsed + seconds
+            if elapsed >= RECORD_INTERVAL then
+                elapsed = 0
+                RecordStep()
+            end
+        end)
+    end
+    recorder:SetShown(recording)
+    UpdateRecordButton()
+    if recording then
+        ns.PlaceRoadDrawingBox()
+        Say(L["recording a road where you walk. Type /flighthub road record again to stop."])
+        RecordStep()
+    else
+        Say(L["stopped recording the road. The roads are saved at the next /reload or logout."])
+    end
+    UpdateDrawing()
+end
+
+function UpdateRecordButton()
+    if recordButton then
+        recordButton:SetText(recording and L["Stop recording"] or L["Record"])
+    end
+end
+
 local function ShowBoxTooltip()
     GameTooltip:SetOwner(box, "ANCHOR_RIGHT")
-    GameTooltip:AddLine("Draw roads")
-    GameTooltip:AddLine("Click the map to add a point. Click a point to join the road to it, "
-        .. "or a line to add a point in it.", 1, 1, 1, true)
-    GameTooltip:AddLine("Drag a point to move it.", 1, 1, 1, true)
-    GameTooltip:AddLine("Right-click a point or a line to delete it. Elsewhere, right-click goes back to the map above.",
+    GameTooltip:AddLine(L["Draw roads"])
+    GameTooltip:AddLine(L["Click the map to add a point. Click a point to join the road to it, or a line to add a point in it."], 1, 1, 1, true)
+    GameTooltip:AddLine(L["Drag a point to move it."], 1, 1, 1, true)
+    GameTooltip:AddLine(L["Right-click a point or a line to delete it. Elsewhere, right-click goes back to the map above."],
         1, 1, 1, true)
-    GameTooltip:AddLine("End road stops the road, so the next click starts a new one. Undo takes back the last change.",
+    GameTooltip:AddLine(L["End road stops the road, so the next click starts a new one. Undo takes back the last change."],
         1, 1, 1, true)
-    GameTooltip:AddLine("Hold down Shift and drag the map to move around a zoomed-in map.", 1, 1, 1, true)
-    GameTooltip:AddLine("Shift and drag this box to move it.", 1, 1, 1)
+    GameTooltip:AddLine(L["Hold down Shift and drag the map to move around a zoomed-in map."], 1, 1, 1, true)
+    GameTooltip:AddLine(L["Record draws a road where you walk, until you click Stop recording."], 1, 1, 1, true)
+    GameTooltip:AddLine(L["Shift and drag this box to move it."], 1, 1, 1)
     GameTooltip:Show()
 end
 
@@ -561,33 +951,48 @@ local function CreateBox()
 
     local title = box:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     title:SetTextColor(0.1, 0.1, 0.1)
-    title:SetText("Draw roads")
+    title:SetText(L["Draw roads"])
     title:SetPoint("TOPLEFT", box, "TOPLEFT", 10, -9)
 
     local endButton = CreateFrame("Button", nil, box, "UIPanelButtonTemplate")
-    endButton:SetText("End road")
+    endButton:SetText(L["End road"])
     endButton:SetSize(endButton:GetFontString():GetStringWidth() + 24, 22)
     endButton:SetPoint("TOPLEFT", title, "BOTTOMLEFT", -2, -5)
     endButton:SetScript("OnClick", EndRoad)
 
     local undoButton = CreateFrame("Button", nil, box, "UIPanelButtonTemplate")
-    undoButton:SetText("Undo")
+    undoButton:SetText(L["Undo"])
     undoButton:SetSize(undoButton:GetFontString():GetStringWidth() + 24, 22)
     undoButton:SetPoint("LEFT", endButton, "RIGHT", 4, 0)
     undoButton:SetScript("OnClick", Undo)
 
     local stopButton = CreateFrame("Button", nil, box, "UIPanelButtonTemplate")
-    stopButton:SetText("Stop drawing")
+    stopButton:SetText(L["Stop drawing"])
     stopButton:SetSize(stopButton:GetFontString():GetStringWidth() + 24, 22)
     stopButton:SetPoint("LEFT", undoButton, "RIGHT", 4, 0)
     stopButton:SetScript("OnClick", function()
         ns.SetRoadDrawing(false)
     end)
 
+    -- Starts and stops recording a road where you walk; its text follows (UpdateRecordButton).
+    -- It is as wide as its longer text, so the box does not change size.
+    recordButton = CreateFrame("Button", nil, box, "UIPanelButtonTemplate")
+    recordButton:SetText(L["Stop recording"])
+    local recordWidth = recordButton:GetFontString():GetStringWidth()
+    recordButton:SetText(L["Record"])
+    recordWidth = math.max(recordWidth, recordButton:GetFontString():GetStringWidth())
+    recordButton:SetSize(recordWidth + 24, 22)
+    recordButton:SetPoint("LEFT", stopButton, "RIGHT", 4, 0)
+    recordButton:SetScript("OnClick", function()
+        ns.SetRoadRecording(not recording)
+    end)
+    UpdateRecordButton()
+
     -- The button in the top right corner folds the box up to its title line, so it is not
     -- in the way of drawing, and out again.
     local fullWidth = math.max(title:GetStringWidth() + 20 + FOLD_BUTTON_SIZE,
-        8 + endButton:GetWidth() + 4 + undoButton:GetWidth() + 4 + stopButton:GetWidth() + 10)
+        8 + endButton:GetWidth() + 4 + undoButton:GetWidth() + 4 + stopButton:GetWidth() + 4
+            + recordButton:GetWidth() + 10)
     local fullHeight = 9 + title:GetStringHeight() + 5 + 22 + 8
     local fold = CreateFrame("Button", nil, box)
     fold:SetSize(FOLD_BUTTON_SIZE, FOLD_BUTTON_SIZE)
@@ -599,6 +1004,7 @@ local function CreateBox()
         endButton:SetShown(not collapsed)
         undoButton:SetShown(not collapsed)
         stopButton:SetShown(not collapsed)
+        recordButton:SetShown(not collapsed)
         local sign = collapsed and "Plus" or "Minus"
         fold:SetNormalTexture("Interface\\Buttons\\UI-" .. sign .. "Button-Up")
         fold:SetPushedTexture("Interface\\Buttons\\UI-" .. sign .. "Button-Down")
@@ -615,7 +1021,7 @@ local function CreateBox()
     end)
     fold:SetScript("OnEnter", function()
         GameTooltip:SetOwner(box, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(FlightHubDB.roadDrawingBoxCollapsed and "Unfold the box" or "Fold the box up")
+        GameTooltip:AddLine(FlightHubDB.roadDrawingBoxCollapsed and L["Unfold the box"] or L["Fold the box up"])
         GameTooltip:Show()
     end)
     fold:SetScript("OnLeave", function()
@@ -665,20 +1071,22 @@ end
 -- Turns drawing roads on or off.
 function ns.SetRoadDrawing(on)
     if not mapDrawing then
-        Say("the world map is not ready yet.")
+        Say(L["the world map is not ready yet."])
         return
     end
     if drawing == on then
         return
     end
     drawing = on
-    currentNode = nil
+    -- While recording, the road being recorded goes on.
+    if not recording then
+        currentNode = nil
+    end
     if drawing then
         ns.PlaceRoadDrawingBox()
-        Say("drawing roads. Open a zone map and click along a road. Click Stop drawing or type "
-            .. "/flighthub road stop to stop.")
+        Say(L["drawing roads. Open a zone map and click along a road. Click Stop drawing or type /flighthub road stop to stop."])
     else
-        Say("stopped drawing roads. They are saved at the next /reload or logout.")
+        Say(L["stopped drawing roads. They are saved at the next /reload or logout."])
     end
     UpdateDrawing()
     -- The Draw roads checkbox in the box on the map follows.
@@ -697,7 +1105,9 @@ function ns.HandleRoadCommand(text)
         ns.SetRoadDrawing(false)
     elseif command == "draw" then
         ns.SetRoadDrawing(not drawing)
+    elseif command == "record" then
+        ns.SetRoadRecording(not recording)
     else
-        Say("road commands: /flighthub road start, /flighthub road stop, /flighthub road draw (on and off)")
+        Say(L["road commands: /flighthub road start, /flighthub road stop, /flighthub road draw (on and off), /flighthub road record (on and off)"])
     end
 end
