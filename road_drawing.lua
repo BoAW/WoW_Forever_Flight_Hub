@@ -238,7 +238,7 @@ local function UpdateDrawing()
     mapDrawing.Begin()
     -- While recording, the roads and the box are shown, but clicks only draw while drawing is on.
     local mapID = (drawing or recording) and ShownZoneMapID()
-    box:SetShown(mapID and true or false)
+    box:SetShown(mapID and WorldMapFrame:IsShown() and true or false)
     clickCatcher:SetShown(mapID and drawing and true or false)
     if not mapID then
         return
@@ -605,7 +605,7 @@ end
 local function Undo()
     local copy = table.remove(history)
     if not copy then
-        Say(L["there is nothing to undo since the last /reload."])
+        Say(L.RoadDrawing.ThereIsNothingToUndo)
         return
     end
     local roads = Roads()
@@ -890,7 +890,7 @@ end
 -- Turns recording the way the player walks as a road on or off.
 function ns.SetRoadRecording(on)
     if not mapDrawing then
-        Say(L["the world map is not ready yet."])
+        Say(L.RoadDrawing.WorldMapIsNotReady)
         return
     end
     if recording == on then
@@ -913,79 +913,183 @@ function ns.SetRoadRecording(on)
     UpdateRecordButton()
     if recording then
         ns.PlaceRoadDrawingBox()
-        Say(L["recording a road where you walk. Type /flighthub road record again to stop."])
+        Say(L.RoadDrawing.RecordingRoadWhereYouWalk)
         RecordStep()
     else
-        Say(L["stopped recording the road. The roads are saved at the next /reload or logout."])
+        Say(L.RoadDrawing.StoppedRecordingRoadRoadsAre)
     end
     UpdateDrawing()
 end
 
+-- The Record button shows a red circle, and a square while a road is recorded.
 function UpdateRecordButton()
     if recordButton then
-        recordButton:SetText(recording and L["Stop recording"] or L["Record"])
+        recordButton.circle:SetShown(not recording)
+        recordButton.square:SetShown(recording)
+        recordButton.label = recording and L.RoadDrawing.StopRecording or L.RoadDrawing.Record
+        if GameTooltip:IsOwned(recordButton) then
+            recordButton:GetScript("OnEnter")(recordButton)
+        end
     end
+end
+
+------------------------------------------------------------------------------------------------
+-- Icon buttons in the road drawing box, flat in the box's parchment colours. The icons are
+-- drawn with coloured squares and lines, so they need no picture files.
+------------------------------------------------------------------------------------------------
+
+local ICON_BUTTON_WIDTH = 28
+local ICON_BUTTON_HEIGHT = 22
+local ICON_SIZE = 14
+local ICON_COLOUR = { 0.15, 0.12, 0.08 }
+local RECORD_COLOUR = { 0.78, 0.08, 0.08 }
+
+-- A button with room for an icon in the middle. Its text (button.label) is shown in a tooltip.
+local function CreateIconButton(parent, label, onClick)
+    local button = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    button:SetSize(ICON_BUTTON_WIDTH, ICON_BUTTON_HEIGHT)
+    button:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    button:SetBackdropColor(0.86, 0.80, 0.66, 1)
+    button:SetBackdropBorderColor(0.45, 0.38, 0.25, 1)
+    local highlight = button:CreateTexture(nil, "HIGHLIGHT")
+    highlight:SetPoint("TOPLEFT", 1, -1)
+    highlight:SetPoint("BOTTOMRIGHT", -1, 1)
+    highlight:SetColorTexture(1, 1, 1, 0.3)
+
+    button.icon = CreateFrame("Frame", nil, button)
+    button.icon:SetSize(ICON_SIZE, ICON_SIZE)
+    button.icon:SetPoint("CENTER")
+    -- The icon moves a little while the button is held down, like a pressed button.
+    button:SetScript("OnMouseDown", function()
+        button.icon:SetPoint("CENTER", 1, -1)
+    end)
+    button:SetScript("OnMouseUp", function()
+        button.icon:SetPoint("CENTER")
+    end)
+
+    button.label = label
+    button:SetScript("OnClick", onClick)
+    button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(self.label)
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+    return button
+end
+
+-- A filled rectangle in the icon, centred at (x, y) from the icon's centre.
+local function AddRectangle(icon, width, height, x, y, colour)
+    local texture = icon:CreateTexture(nil, "ARTWORK")
+    texture:SetSize(width, height)
+    texture:SetPoint("CENTER", x, y)
+    texture:SetColorTexture(colour[1], colour[2], colour[3], 1)
+    return texture
+end
+
+-- Lines through the points in turn, each point { x, y } from the icon's top left, y downwards.
+local function AddLines(icon, points)
+    for i = 1, #points - 1 do
+        local line = icon:CreateLine(nil, "ARTWORK")
+        line:SetThickness(2)
+        line:SetColorTexture(ICON_COLOUR[1], ICON_COLOUR[2], ICON_COLOUR[3], 1)
+        line:SetStartPoint("TOPLEFT", icon, points[i][1], -points[i][2])
+        line:SetEndPoint("TOPLEFT", icon, points[i + 1][1], -points[i + 1][2])
+    end
+end
+
+-- Stop: a square.
+local function DrawStop(icon)
+    return AddRectangle(icon, 10, 10, 0, 0, ICON_COLOUR)
+end
+
+-- Done: a tick.
+local function DrawTick(icon)
+    AddLines(icon, { { 2, 7 }, { 6, 11 }, { 12, 3 } })
+end
+
+-- Record: a red circle, cut round with a mask where the game has masks.
+local function DrawRecord(icon)
+    local circle = AddRectangle(icon, 11, 11, 0, 0, RECORD_COLOUR)
+    if icon.CreateMaskTexture then
+        local mask = icon:CreateMaskTexture()
+        mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        mask:SetAllPoints(circle)
+        circle:AddMaskTexture(mask)
+    end
+    return circle
+end
+
+-- Undo: an arrow bending back to the left, with its head at the left end.
+local function DrawUndo(icon)
+    -- Up the right side, half a circle over the top, and down the left side.
+    local points = { { 13, 13 } }
+    for step = 0, 6 do
+        local angle = math.pi * step / 6
+        table.insert(points, { 8 + 5 * math.cos(angle), 9 - 5 * math.sin(angle) })
+    end
+    table.insert(points, { 3, 12 })
+    AddLines(icon, points)
+    -- The arrow head points down at the left end.
+    AddLines(icon, { { 0, 9 }, { 3, 12 }, { 6, 9 } })
 end
 
 local function ShowBoxTooltip()
     GameTooltip:SetOwner(box, "ANCHOR_RIGHT")
-    GameTooltip:AddLine(L["Draw roads"])
-    GameTooltip:AddLine(L["Click the map to add a point. Click a point to join the road to it, or a line to add a point in it."], 1, 1, 1, true)
-    GameTooltip:AddLine(L["Drag a point to move it."], 1, 1, 1, true)
-    GameTooltip:AddLine(L["Right-click a point or a line to delete it. Elsewhere, right-click goes back to the map above."],
+    GameTooltip:AddLine(L.Common.DrawRoads)
+    GameTooltip:AddLine(L.RoadDrawing.ClickMapToAddPoint, 1, 1, 1, true)
+    GameTooltip:AddLine(L.RoadDrawing.DragPointToMoveIt, 1, 1, 1, true)
+    GameTooltip:AddLine(L.RoadDrawing.RightClickPointOrLine,
         1, 1, 1, true)
-    GameTooltip:AddLine(L["End road stops the road, so the next click starts a new one. Undo takes back the last change."],
+    GameTooltip:AddLine(L.RoadDrawing.EndRoadStopsRoadSo,
         1, 1, 1, true)
-    GameTooltip:AddLine(L["Hold down Shift and drag the map to move around a zoomed-in map."], 1, 1, 1, true)
-    GameTooltip:AddLine(L["Record draws a road where you walk, until you click Stop recording."], 1, 1, 1, true)
-    GameTooltip:AddLine(L["Shift and drag this box to move it."], 1, 1, 1)
+    GameTooltip:AddLine(L.RoadDrawing.HoldDownShiftAndDrag, 1, 1, 1, true)
+    GameTooltip:AddLine(L.RoadDrawing.RecordDrawsRoadWhereYou, 1, 1, 1, true)
+    GameTooltip:AddLine(L.RoadDrawing.ShiftAndDragThisBox, 1, 1, 1)
     GameTooltip:Show()
 end
 
 local function CreateBox()
     local container = WorldMapFrame.ScrollContainer
-    box = CreateFrame("Frame", nil, WorldMapFrame, "BackdropTemplate")
-    box:SetFrameLevel(container:GetFrameLevel() + 1000)
+    -- Not a part of the map, so the map cannot set its layer; shown and hidden with the map.
+    box = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    -- Above the Map options box (map_toggles.lua, + 1000) and its checkboxes, when they overlap.
+    box:SetFrameLevel(container:GetFrameLevel() + 1010)
     box:EnableMouse(true)
     ns.StyleMapBox(box)
 
     local title = box:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     title:SetTextColor(0.1, 0.1, 0.1)
-    title:SetText(L["Draw roads"])
+    title:SetText(L.Common.DrawRoads)
     title:SetPoint("TOPLEFT", box, "TOPLEFT", 10, -9)
 
-    local endButton = CreateFrame("Button", nil, box, "UIPanelButtonTemplate")
-    endButton:SetText(L["End road"])
-    endButton:SetSize(endButton:GetFontString():GetStringWidth() + 24, 22)
+    -- End road: a tick. Undo: an arrow back. Stop drawing: Stop. Record: a red circle, and
+    -- Stop while recording. Each button's text is in its tooltip.
+    local endButton = CreateIconButton(box, L.RoadDrawing.EndRoad, EndRoad)
     endButton:SetPoint("TOPLEFT", title, "BOTTOMLEFT", -2, -5)
-    endButton:SetScript("OnClick", EndRoad)
+    DrawTick(endButton.icon)
 
-    local undoButton = CreateFrame("Button", nil, box, "UIPanelButtonTemplate")
-    undoButton:SetText(L["Undo"])
-    undoButton:SetSize(undoButton:GetFontString():GetStringWidth() + 24, 22)
+    local undoButton = CreateIconButton(box, L.RoadDrawing.Undo, Undo)
     undoButton:SetPoint("LEFT", endButton, "RIGHT", 4, 0)
-    undoButton:SetScript("OnClick", Undo)
+    DrawUndo(undoButton.icon)
 
-    local stopButton = CreateFrame("Button", nil, box, "UIPanelButtonTemplate")
-    stopButton:SetText(L["Stop drawing"])
-    stopButton:SetSize(stopButton:GetFontString():GetStringWidth() + 24, 22)
-    stopButton:SetPoint("LEFT", undoButton, "RIGHT", 4, 0)
-    stopButton:SetScript("OnClick", function()
+    -- Stops both drawing by hand and recording.
+    local stopButton = CreateIconButton(box, L.RoadDrawing.StopDrawing, function()
+        ns.SetRoadRecording(false)
         ns.SetRoadDrawing(false)
     end)
+    stopButton:SetPoint("LEFT", undoButton, "RIGHT", 4, 0)
+    DrawStop(stopButton.icon)
 
-    -- Starts and stops recording a road where you walk; its text follows (UpdateRecordButton).
-    -- It is as wide as its longer text, so the box does not change size.
-    recordButton = CreateFrame("Button", nil, box, "UIPanelButtonTemplate")
-    recordButton:SetText(L["Stop recording"])
-    local recordWidth = recordButton:GetFontString():GetStringWidth()
-    recordButton:SetText(L["Record"])
-    recordWidth = math.max(recordWidth, recordButton:GetFontString():GetStringWidth())
-    recordButton:SetSize(recordWidth + 24, 22)
-    recordButton:SetPoint("LEFT", stopButton, "RIGHT", 4, 0)
-    recordButton:SetScript("OnClick", function()
+    -- Starts and stops recording a road where you walk; its icon follows (UpdateRecordButton).
+    recordButton = CreateIconButton(box, L.RoadDrawing.Record, function()
         ns.SetRoadRecording(not recording)
     end)
+    recordButton:SetPoint("LEFT", stopButton, "RIGHT", 4, 0)
+    recordButton.circle = DrawRecord(recordButton.icon)
+    recordButton.square = DrawStop(recordButton.icon)
     UpdateRecordButton()
 
     -- The button in the top right corner folds the box up to its title line, so it is not
@@ -993,7 +1097,7 @@ local function CreateBox()
     local fullWidth = math.max(title:GetStringWidth() + 20 + FOLD_BUTTON_SIZE,
         8 + endButton:GetWidth() + 4 + undoButton:GetWidth() + 4 + stopButton:GetWidth() + 4
             + recordButton:GetWidth() + 10)
-    local fullHeight = 9 + title:GetStringHeight() + 5 + 22 + 8
+    local fullHeight = 9 + title:GetStringHeight() + 5 + ICON_BUTTON_HEIGHT + 8
     local fold = CreateFrame("Button", nil, box)
     fold:SetSize(FOLD_BUTTON_SIZE, FOLD_BUTTON_SIZE)
     fold:SetPoint("TOPRIGHT", box, "TOPRIGHT", -6, -6)
@@ -1013,6 +1117,10 @@ local function CreateBox()
         else
             box:SetSize(fullWidth, fullHeight)
         end
+        -- Placed again so a box folded out near an edge stays whole on the screen.
+        if ns.PlaceRoadDrawingBox then
+            ns.PlaceRoadDrawingBox()
+        end
     end
 
     fold:SetScript("OnClick", function()
@@ -1021,7 +1129,7 @@ local function CreateBox()
     end)
     fold:SetScript("OnEnter", function()
         GameTooltip:SetOwner(box, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(FlightHubDB.roadDrawingBoxCollapsed and L["Unfold the box"] or L["Fold the box up"])
+        GameTooltip:AddLine(FlightHubDB.roadDrawingBoxCollapsed and L.Common.UnfoldBox or L.Common.FoldBoxUp)
         GameTooltip:Show()
     end)
     fold:SetScript("OnLeave", function()
@@ -1065,13 +1173,16 @@ function ns.SetupRoadDrawing()
 
     hooksecurefunc(WorldMapFrame, "OnMapChanged", UpdateDrawing)
     WorldMapFrame:HookScript("OnShow", UpdateDrawing)
+    WorldMapFrame:HookScript("OnHide", function()
+        box:Hide()
+    end)
     mapDrawing.layer:SetScript("OnSizeChanged", UpdateDrawing)
 end
 
 -- Turns drawing roads on or off.
 function ns.SetRoadDrawing(on)
     if not mapDrawing then
-        Say(L["the world map is not ready yet."])
+        Say(L.RoadDrawing.WorldMapIsNotReady)
         return
     end
     if drawing == on then
@@ -1084,9 +1195,9 @@ function ns.SetRoadDrawing(on)
     end
     if drawing then
         ns.PlaceRoadDrawingBox()
-        Say(L["drawing roads. Open a zone map and click along a road. Click Stop drawing or type /flighthub road stop to stop."])
+        Say(L.RoadDrawing.DrawingRoadsOpenZoneMap)
     else
-        Say(L["stopped drawing roads. They are saved at the next /reload or logout."])
+        Say(L.RoadDrawing.StoppedDrawingRoadsTheyAre)
     end
     UpdateDrawing()
     -- The Draw roads checkbox in the box on the map follows.
@@ -1108,6 +1219,6 @@ function ns.HandleRoadCommand(text)
     elseif command == "record" then
         ns.SetRoadRecording(not recording)
     else
-        Say(L["road commands: /flighthub road start, /flighthub road stop, /flighthub road draw (on and off), /flighthub road record (on and off)"])
+        Say(L.RoadDrawing.RoadCommandsFlighthubRoadStart)
     end
 end

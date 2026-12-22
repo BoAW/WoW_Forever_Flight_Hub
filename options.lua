@@ -2,64 +2,59 @@ local addonName, ns = ...
 local L = ns.L
 
 -- Shown at the top of the Flight Hub page itself.
-local DESCRIPTION = L["Flight Hub shows the flight paths on the zone maps and finds the way along the roads to the nearest ones. Draw the roads once with /flighthub road draw, and Flight Hub draws the ways to the three nearest flight paths and leads you to the one you click with an arrow. Each page under Flight Hub in the list holds the options for one part."]
+local DESCRIPTION = L.Options.FlightHubShowsFlightPaths
 
 -- How to draw the roads, shown under the description. Each English line fits on one line of the
 -- page; in other languages the lines may wrap.
 local DRAWING_ROADS = {
-    L["1. Type /flighthub road draw, or tick Draw roads on the map, to start and stop drawing."],
-    L["2. Click along a road on a zone map: each click adds a point and a line from the one before."],
-    L["3. Click a point to join the road to it, or click a line to add a point in it."],
-    L["4. Drag a point to move it. Right-click a point or a line to delete it."],
-    L["5. End road in the box on the map starts a new road. Undo takes back the last change."],
-    L["6. To join two zones, put a point at the edge of one, then click the same place on the next."],
-    L["7. Hold down Shift and drag the map to move around a zoomed-in map while you draw."],
-    L["8. The roads are saved when you type /reload or log out."],
-    L["9. Type /flighthub road record to draw a road where you walk, and again to stop."],
+    L.Options.N1TypeFlighthubRoadDraw,
+    L.Options.N2ClickAlongRoadOn,
+    L.Options.N3ClickPointToJoin,
+    L.Options.N4DragPointToMove,
+    L.Options.N5EndRoadInBox,
+    L.Options.N6ToJoinTwoZones,
+    L.Options.N7HoldDownShiftAnd,
+    L.Options.N8RoadsAreSavedWhen,
+    L.Options.N9TypeFlighthubRoadRecord,
 }
+
+-- A changelog date, { day, month, year }, as "18 December 2026" in the game's language.
+local function FormatDate(date)
+    return date[1] .. " " .. L.Options.MonthNames[date[2]] .. " " .. date[3]
+end
 
 -- Shown at the bottom of the Flight Hub page, newest version first. Each line must fit on
 -- one line of the page. CHANGELOG.md holds the same.
 local CHANGELOG = {
     {
+        version = "0.3.0",
+        date = { 22, 12, 2026 },
+        changes = L.Changelog.V0_3_0,
+    },
+    {
         version = "0.2.0",
-        date = "18 December 2026",
-        changes = {
-            "Roads for most zones of Kalimdor and the Eastern Kingdoms come with Flight Hub.",
-            "Record a road where you walk with the Record button or /flighthub road record.",
-        },
+        date = { 18, 12, 2026 },
+        changes = L.Changelog.V0_2_0,
     },
     {
         version = "0.1.0",
-        date = "7 December 2026",
-        changes = {
-            "Known and undiscovered flight paths on the zone maps, moved here from Mini Tweaker.",
-            "Show the Alliance flight paths, the Horde flight paths and those for both factions.",
-            "Draw the roads on the zone maps with /flighthub road draw; Shift and drag moves the map.",
-            "The ways along the roads to the three nearest flight paths, each in its own colour.",
-            "The distance along the roads under the name of a flight path you point at.",
-            "Click a flight path to follow the way to it with an arrow under the minimap.",
-            "The way you follow as a line on the minimap.",
-            "A menu on the arrow: lock it, its size, the background colour, stop following.",
-            "A button on the world map, shared with Mini Tweaker and Pet Map.",
-            "A box of checkboxes on the map, shared with Mini Tweaker, which can be folded up.",
-            "The roads and choices from Mini Tweaker are taken over the first time.",
-        },
+        date = { 7, 12, 2026 },
+        changes = L.Changelog.V0_1_0,
     },
 }
 
 -- The pages under Flight Hub in the settings list, in this order; the menu of the button on
 -- the world map has the same parts.
-local AREAS = { "Zone maps", "Following a flight path", "Factions" }
+local AREAS = { "ZoneMaps", "FollowingFlightPath", "Factions" }
 
 -- Every option of the addon, in the order they are shown on its page and in the menu of the
 -- button on the world map. The tooltip is also shown as text under the option.
 local OPTIONS = {
     {
         key = "knownFlightPathsOnMap",
-        area = "Zone maps",
-        label = L["Show known flight paths"],
-        tooltip = L["Shows the flight paths you have learned on the zone maps, where the game itself does not show them."],
+        area = "ZoneMaps",
+        label = L.Options.ShowKnownFlightPaths,
+        tooltip = L.Options.ShowKnownFlightPathsTooltip,
         default = true,
         apply = function()
             ns.UpdateFlightPaths()
@@ -67,9 +62,9 @@ local OPTIONS = {
     },
     {
         key = "undiscoveredFlightPathsOnMap",
-        area = "Zone maps",
-        label = L["Show undiscovered flight paths"],
-        tooltip = L["Shows the flight paths you have not found yet on the zone maps, so you can see where to go to learn them."],
+        area = "ZoneMaps",
+        label = L.Options.ShowUndiscoveredFlightPaths,
+        tooltip = L.Options.ShowUndiscoveredFlightPathsTooltip,
         default = false,
         apply = function()
             ns.UpdateFlightPaths()
@@ -77,9 +72,9 @@ local OPTIONS = {
     },
     {
         key = "nearestFlightPathOnMap",
-        area = "Zone maps",
-        label = L["Ways to nearest flight paths"],
-        tooltip = L["Draws the way along the roads from you to the three nearest flight paths you can fly from, in blue, green and orange, with their names and distances. Point at a flight path to see its distance. Needs the roads drawn with /flighthub road draw."],
+        area = "ZoneMaps",
+        label = L.Options.WaysToNearestFlightPaths,
+        tooltip = L.Options.WaysToNearestFlightPathsTooltip,
         default = false,
         apply = function(value)
             -- Following a flight path starts from these ways, so it stops with them.
@@ -92,9 +87,9 @@ local OPTIONS = {
     },
     {
         key = "followArrow",
-        area = "Following a flight path",
-        label = L["Arrow under the minimap"],
-        tooltip = L["With Ways to nearest flight paths on, click a flight path on a zone map to follow the way to it, and click it again to stop. The arrow points along the roads to where you should go next. Right-click it for its menu: lock it, its size, the background colour, or stop following."],
+        area = "FollowingFlightPath",
+        label = L.Options.ArrowUnderMinimap,
+        tooltip = L.Options.ArrowUnderMinimapTooltip,
         default = true,
         apply = function()
             ns.UpdateArrow()
@@ -102,9 +97,9 @@ local OPTIONS = {
     },
     {
         key = "followMinimapRoute",
-        area = "Following a flight path",
-        label = L["Way drawn on the minimap"],
-        tooltip = L["Draws the way to the flight path you follow as a line on the minimap, in the colour of the way on the zone map. It turns with the minimap when Rotate Minimap is on."],
+        area = "FollowingFlightPath",
+        label = L.Options.WayDrawnOnMinimap,
+        tooltip = L.Options.WayDrawnOnMinimapTooltip,
         default = true,
         apply = function()
             ns.UpdateMinimapRoute()
@@ -113,8 +108,8 @@ local OPTIONS = {
     {
         key = "allianceOnMap",
         area = "Factions",
-        label = L["Alliance flight paths"],
-        tooltip = L["Shows the flight paths only the Alliance can fly from on the zone maps. This is only what the maps show: the ways to the nearest flight paths always use those of your own faction."],
+        label = L.Options.AllianceFlightPaths,
+        tooltip = L.Options.AllianceFlightPathsTooltip,
         default = true,
         apply = function()
             ns.UpdateFlightPaths()
@@ -123,8 +118,8 @@ local OPTIONS = {
     {
         key = "hordeOnMap",
         area = "Factions",
-        label = L["Horde flight paths"],
-        tooltip = L["Shows the flight paths only the Horde can fly from on the zone maps. This is only what the maps show: the ways to the nearest flight paths always use those of your own faction."],
+        label = L.Options.HordeFlightPaths,
+        tooltip = L.Options.HordeFlightPathsTooltip,
         default = true,
         apply = function()
             ns.UpdateFlightPaths()
@@ -133,8 +128,8 @@ local OPTIONS = {
     {
         key = "bothFactionsOnMap",
         area = "Factions",
-        label = L["Flight paths for both factions"],
-        tooltip = L["Shows the flight paths both the Alliance and the Horde can fly from on the zone maps, such as those of the goblin towns."],
+        label = L.Options.FlightPathsForBothFactions,
+        tooltip = L.Options.FlightPathsForBothFactionsTooltip,
         default = true,
         apply = function()
             ns.UpdateFlightPaths()
@@ -209,13 +204,13 @@ local function RegisterMapButton()
                 if index > 1 then
                     root:CreateDivider()
                 end
-                root:CreateTitle(L[area])
+                root:CreateTitle(L.Areas[area])
                 AddCheckboxes(root, area)
             end
         end,
         addTooltip = function(tooltip)
             tooltip:AddLine("Flight Hub")
-            tooltip:AddLine(L["Click to choose what the map shows."], 1, 1, 1)
+            tooltip:AddLine(L.Common.ClickToChooseWhatMap, 1, 1, 1)
         end,
         isActive = function()
             return IsAnythingShown() and true or false
@@ -235,9 +230,9 @@ local function RegisterMapToggles()
         name = "Flight Hub",
         toggles = {
             {
-                label = L["Nearest flight paths"],
+                label = L.Options.NearestFlightPaths,
                 order = 2,
-                tooltip = L["Shows the way along the roads to the three nearest flight paths on the zone maps. Click a flight path to follow the way to it, and again to stop."],
+                tooltip = L.Options.NearestFlightPathsTooltip,
                 get = function()
                     return FlightHubDB.nearestFlightPathOnMap
                 end,
@@ -246,9 +241,9 @@ local function RegisterMapToggles()
                 end,
             },
             {
-                label = L["Draw roads"],
+                label = L.Common.DrawRoads,
                 order = 3,
-                tooltip = L["Turns drawing roads on the zone maps on and off, as /flighthub road start and stop do."],
+                tooltip = L.Options.TurnsDrawingRoadsOnZone,
                 get = ns.IsRoadDrawing,
                 set = ns.SetRoadDrawing,
             },
@@ -274,12 +269,40 @@ local function RegisterMapToggles()
     })
 end
 
+-- The height of each text template in templates.xml, and the room kept under its text.
+local TEXT_TEMPLATES = {
+    FlightHubSettingsTextTemplate = { height = 64, gap = 20 },
+    FlightHubSettingsLineTemplate = { height = 20, gap = 8 },
+    FlightHubSettingsDescriptionTemplate = { height = 62, gap = 20 },
+}
+
+-- Measures how high a text is when it wraps in the settings list. Never anchored, so never drawn.
+local measureText = UIParent:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+
+local function TextHeight(text)
+    local list = SettingsPanel and SettingsPanel.GetSettingsList and SettingsPanel:GetSettingsList()
+    local width = list and list.ScrollBox and list.ScrollBox:GetWidth() or 0
+    if width <= 0 then
+        width = 600
+    end
+    -- The text has 37 to its left and 20 to its right (templates.xml).
+    measureText:SetWidth(width - 57)
+    measureText:SetText(text)
+    return math.ceil(measureText:GetStringHeight())
+end
+
 -- A row of text, built on a template in templates.xml (wrapping text unless another is given).
+-- The row grows when the text needs more lines than the template has room for, so no text is cut off.
 local function CreateTextInitializer(text, template)
-    local initializer = Settings.CreateElementInitializer(template or "FlightHubSettingsTextTemplate", {})
+    template = template or "FlightHubSettingsTextTemplate"
+    local size = TEXT_TEMPLATES[template]
+    local initializer = Settings.CreateElementInitializer(template, {})
     hooksecurefunc(initializer, "InitFrame", function(_, frame)
         frame.Text:SetText(text)
     end)
+    initializer.GetExtent = function()
+        return math.max(size.height, 4 + TextHeight(text) + size.gap)
+    end
     return initializer
 end
 
@@ -302,7 +325,7 @@ local function CreateAboutInitializer()
     for _, field in ipairs({ "Version", "Author" }) do
         local value = C_AddOns.GetAddOnMetadata(addonName, field)
         if value then
-            table.insert(lines, NORMAL_FONT_COLOR:WrapTextInColorCode(L[field] .. ":") .. " " .. value)
+            table.insert(lines, NORMAL_FONT_COLOR:WrapTextInColorCode(L.About[field] .. ":") .. " " .. value)
         end
     end
     local initializer = Settings.CreateElementInitializer("FlightHubSettingsAboutTemplate", {})
@@ -319,7 +342,7 @@ local function RegisterSettings()
     local category, layout = Settings.RegisterVerticalLayoutCategory("Flight Hub")
     layout:AddInitializer(CreateTextInitializer(DESCRIPTION))
 
-    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L["Drawing roads"]))
+    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.Options.DrawingRoads))
     local locale = GetLocale()
     local lineTemplate = (locale == "enUS" or locale == "enGB") and "FlightHubSettingsLineTemplate" or nil
     for _, line in ipairs(DRAWING_ROADS) do
@@ -327,9 +350,9 @@ local function RegisterSettings()
     end
 
     -- A heading of its own, so the button is not read as part of drawing roads.
-    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L["Map positions"]))
+    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.Options.MapPositions))
 
-    layout:AddInitializer(CreateSettingsButtonInitializer(L["Reset map positions"], L["Reset"], function()
+    layout:AddInitializer(CreateSettingsButtonInitializer(L.Options.ResetMapPositions, L.Options.Reset, function()
         ForeverMapButton.ResetPlace()
         ForeverMapToggles.ResetPlace()
         FlightHubDB.roadDrawingBoxPlace = nil
@@ -339,26 +362,26 @@ local function RegisterSettings()
         if ns.ResetArrowPlace then
             ns.ResetArrowPlace()
         end
-    end, L["Puts the button on the world map back in the top right corner, and the box with Nearest flight paths and the road drawing box in the bottom left corner. The arrow goes back under the minimap."], true))
+    end, L.Options.PutsButtonOnWorldMap, true))
 
     layout:AddInitializer(CreateTextInitializer(
-        L["You can also change the options with the button in the top right corner of the world map."],
+        L.Options.YouCanAlsoChangeOptions,
         "FlightHubSettingsLineTemplate"))
 
-    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L["About"]))
+    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.Options.About))
     layout:AddInitializer(CreateAboutInitializer())
 
-    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L["Changelog"]))
+    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.Options.Changelog))
     for _, entry in ipairs(CHANGELOG) do
         layout:AddInitializer(CreateTextInitializer(NORMAL_FONT_COLOR:WrapTextInColorCode(
-            entry.version .. " - " .. (entry.date or L["Not released yet"])), "FlightHubSettingsLineTemplate"))
+            entry.date and (entry.version .. " - " .. FormatDate(entry.date)) or entry.version), "FlightHubSettingsLineTemplate"))
         for _, change in ipairs(entry.changes) do
             layout:AddInitializer(CreateTextInitializer("- " .. change, "FlightHubSettingsLineTemplate"))
         end
     end
 
     for _, area in ipairs(AREAS) do
-        local subcategory, subLayout = Settings.RegisterVerticalLayoutSubcategory(category, L[area])
+        local subcategory, subLayout = Settings.RegisterVerticalLayoutSubcategory(category, L.Areas[area])
         for _, option in ipairs(OPTIONS) do
             if option.area == area then
                 AddOption(subcategory, subLayout, option)

@@ -41,18 +41,68 @@ function ns.StyleMapBox(box)
     box:SetBackdropBorderColor(0.45, 0.38, 0.25)
 end
 
--- Lets a frame on the world map be moved with Shift and drag, kept inside the map. Its place
--- is kept in FlightHubDB[placeKey] as a share of the map's width and height, so it keeps
--- its place when the map changes size; with nothing kept, placeDefault puts it in its normal
--- place. handles are the frames it can be grabbed by. Returns the function that places it.
+-- The layers frames are drawn in, lowest first. The box is put one layer above the map, and at
+-- least in FULLSCREEN, so neither the map's own frame and border nor the windows beside the map
+-- (such as Mini Tweaker's Vendors window, in HIGH and DIALOG) cover it.
+local STRATA = { "BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN", "FULLSCREEN_DIALOG", "TOOLTIP" }
+local LOWEST_BOX_STRATA = 6 -- FULLSCREEN
+
+local function RaiseAboveMap(frame)
+    local mapStrata = WorldMapFrame:GetFrameStrata()
+    for i, strata in ipairs(STRATA) do
+        if strata == mapStrata then
+            -- The game sets the map's layer on all its frames when the map is shown or changes
+            -- size, so the layer is fixed; it is loosened only while it is set here.
+            local fixable = frame.SetFixedFrameStrata ~= nil
+            if fixable then
+                frame:SetFixedFrameStrata(false)
+            end
+            frame:SetFrameStrata(STRATA[math.min(math.max(i + 1, LOWEST_BOX_STRATA), #STRATA - 1)])
+            if fixable then
+                frame:SetFixedFrameStrata(true)
+            end
+            return
+        end
+    end
+end
+
+-- Lets a frame on the world map be moved with Shift and drag, anywhere on the screen, also
+-- beside the map. Its place is kept in FlightHubDB[placeKey] as the centre of the frame, a share
+-- of the screen's width and height from the bottom left (sx, sy); a place kept before that is a
+-- share of the map from the top left (x, y). With nothing kept, placeDefault puts it in its
+-- normal place. handles are the frames it can be grabbed by. Returns the function that places it.
 function ns.MakeMovableOnMap(frame, placeKey, placeDefault, handles)
     local container = WorldMapFrame.ScrollContainer
 
+    -- The screen's width and height in the frame's own units, which differ from the screen's
+    -- when the map has another scale.
+    local function ScreenSize()
+        local ratio = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+        return UIParent:GetWidth() * ratio, UIParent:GetHeight() * ratio
+    end
+
+    -- Keeps a centre inside 0 to size, so the whole frame (half on each side) is inside.
+    local function Clamp(value, half, size)
+        return math.min(math.max(value, half), math.max(size - half, half))
+    end
+
+    -- A frame moved while folded up grows around its centre when folded out, so it is pushed back
+    -- inside here; the kept place is not changed, so it is back there when folded up again.
     local function Place()
         local place = FlightHubDB[placeKey]
+        -- The map's layer and scale can change when it is made larger or smaller.
+        RaiseAboveMap(frame)
+        frame:SetScale(WorldMapFrame:GetEffectiveScale() / UIParent:GetEffectiveScale())
+        local halfWidth, halfHeight = frame:GetWidth() / 2, frame:GetHeight() / 2
         frame:ClearAllPoints()
-        if place then
-            frame:SetPoint("CENTER", container, "TOPLEFT", place.x * container:GetWidth(), -place.y * container:GetHeight())
+        if place and place.sx then
+            local width, height = ScreenSize()
+            frame:SetPoint("CENTER", UIParent, "BOTTOMLEFT",
+                Clamp(place.sx * width, halfWidth, width), Clamp(place.sy * height, halfHeight, height))
+        elseif place then
+            local width, height = container:GetSize()
+            frame:SetPoint("CENTER", container, "TOPLEFT",
+                Clamp(place.x * width, halfWidth, width), -Clamp(place.y * height, halfHeight, height))
         else
             placeDefault(frame, container)
         end
@@ -62,17 +112,15 @@ function ns.MakeMovableOnMap(frame, placeKey, placeDefault, handles)
     local dragDriver = CreateFrame("Frame")
     dragDriver:Hide()
     dragDriver:SetScript("OnUpdate", function()
-        local left, top = container:GetLeft(), container:GetTop()
-        local width, height = container:GetSize()
-        if not (left and width > 0 and height > 0) then
+        local width, height = ScreenSize()
+        if not (width > 0 and height > 0) then
             return
         end
-        local scale = container:GetEffectiveScale()
+        local scale = frame:GetEffectiveScale()
         local cursorX, cursorY = GetCursorPosition()
-        local halfWidth, halfHeight = frame:GetWidth() / 2, frame:GetHeight() / 2
-        local x = math.min(math.max(cursorX / scale - left, halfWidth), width - halfWidth)
-        local y = math.min(math.max(top - cursorY / scale, halfHeight), height - halfHeight)
-        FlightHubDB[placeKey] = { x = x / width, y = y / height }
+        local x = Clamp(cursorX / scale, frame:GetWidth() / 2, width)
+        local y = Clamp(cursorY / scale, frame:GetHeight() / 2, height)
+        FlightHubDB[placeKey] = { sx = x / width, sy = y / height }
         Place()
     end)
 
@@ -88,8 +136,12 @@ function ns.MakeMovableOnMap(frame, placeKey, placeDefault, handles)
             dragDriver:Hide()
         end)
     end
-    -- The map's size changes when it is made larger or smaller.
+    -- The map's size changes when it is made larger or smaller, and the screen's size in the
+    -- interface's units with the UI scale.
     container:HookScript("OnSizeChanged", Place)
+    UIParent:HookScript("OnSizeChanged", Place)
+    -- The map's layer may have changed while it was hidden.
+    WorldMapFrame:HookScript("OnShow", Place)
     Place()
     return Place
 end

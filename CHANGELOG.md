@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 - 22 December 2026
+
+- The buttons in the road drawing box are small buttons with icons: a tick for End road, an arrow back for Undo, a square for Stop drawing, which stops both drawing and recording, and a red circle for Record, which becomes a square while a road is recorded. The name of each is shown when the mouse is over it.
+- The Map options box and the road drawing box are drawn above the map's frame and border and above the Vendors window, also when moved onto them, and the road drawing box above the Map options box.
+- The Map options box takes less room on the map: lower rows with smaller checkboxes and text.
+- The Map options box and the road drawing box can be moved with Shift and drag anywhere on the screen, also beside the map.
+- The Map options box and the road drawing box no longer go partly out of sight when folded out after being moved near an edge while folded up.
+- The texts under the options on the options pages are no longer cut off with "...": a row is as high as its text needs.
+- Internal clean-up of the language files.
+
 ## 0.2.0 - 18 December 2026
 
 - Roads for most zones of Kalimdor and the Eastern Kingdoms come with Flight Hub. They are added once beside the roads you have drawn, and can be moved and deleted like your own.

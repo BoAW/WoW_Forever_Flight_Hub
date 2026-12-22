@@ -30,9 +30,9 @@ local LABEL_SIZE = 13
 -- Why there is no way to a followed flight path, as the chat says it, by the status shown
 -- under its name.
 local NO_WAY_REASONS = {
-    ["No road drawn nearby"] = L["no road is drawn near you"],
-    ["No road drawn to here"] = L["no road is drawn to it"],
-    ["On another continent"] = L["it is on another continent"],
+    NoRoadDrawnNearby = L.RoadRoute.NoRoadIsDrawnNear,
+    NoRoadDrawnToHere = L.RoadRoute.NoRoadIsDrawnTo,
+    OnAnotherContinent = L.RoadRoute.ItIsOnAnotherContinent,
 }
 
 local function Say(text)
@@ -338,11 +338,11 @@ end
 
 local function WorkOutFollowed(search)
     if following.continentID ~= current.continentID then
-        current.followStatus = "On another continent"
+        current.followStatus = "OnAnotherContinent"
         return
     end
     if not search then
-        current.followStatus = "No road drawn nearby"
+        current.followStatus = "NoRoadDrawnNearby"
         return
     end
     if following.linkKey ~= network.key then
@@ -354,7 +354,7 @@ local function WorkOutFollowed(search)
         yards, lastNode = WayTo(search, following.link)
     end
     if not yards then
-        current.followStatus = "No road drawn to here"
+        current.followStatus = "NoRoadDrawnToHere"
         return
     end
     local color = FOLLOW_COLOR
@@ -382,7 +382,7 @@ local function WorkOut()
     end
     if following and following.continentID == continentID
         and Distance(playerX, playerY, following.x, following.y) <= ARRIVE_YARDS then
-        Say(L["You have reached %s."]:format(following.name))
+        Say(L.RoadRoute.YouHaveReachedN:format(following.name))
         following = nil
     end
     if not (following or IsMapRouteWanted()) then
@@ -428,13 +428,13 @@ local function AddRoadDistance(pin, refresh)
     local yards, missing = RoadYards(continentMapID, continentID, playerX, playerY, targetX, targetY)
     local text
     if yards then
-        text = L["Along the roads: %d yards"]:format(math.floor(yards + 0.5))
+        text = L.RoadRoute.AlongRoadsNYards:format(math.floor(yards + 0.5))
     elseif missing == "from" then
-        text = L["No road drawn nearby"]
+        text = L.RoadRoute.NoRoadDrawnNearby
     else
-        text = L["No road drawn to here"]
+        text = L.RoadRoute.NoRoadDrawnToHere
     end
-    text = text .. "\n" .. L["Click to follow the way, and again to stop"]
+    text = text .. "\n" .. L.RoadRoute.ClickToFollowWayAnd
 
     if inTooltip then
         GameTooltip:AddLine(text, 1, 1, 1)
@@ -488,7 +488,7 @@ local function UpdateRoute()
     if current.noRoad and FlightHubDB.nearestFlightPathOnMap then
         local playerMapX, playerMapY = ns.WorldToMap(continentID, current.x, current.y, mapID)
         if IsInside(playerMapX, playerMapY) then
-            mapDrawing.Label(playerMapX, playerMapY, L["No road drawn nearby"], LABEL_COLOR, LABEL_SIZE, 12)
+            mapDrawing.Label(playerMapX, playerMapY, L.RoadRoute.NoRoadDrawnNearby, LABEL_COLOR, LABEL_SIZE, 12)
         end
     end
 
@@ -518,7 +518,7 @@ local function UpdateRoute()
             end
             table.insert(placed, { x, y })
             local offsetY = below and (-28 - step * 15) or (12 + step * 15)
-            mapDrawing.Label(x, y, L["%s - %d yards"]:format(item.way.name, math.floor(item.way.yards + 0.5)),
+            mapDrawing.Label(x, y, L.RoadRoute.NNYards:format(item.way.name, math.floor(item.way.yards + 0.5)),
                 item.color.text, LABEL_SIZE, offsetY)
         end
     end
@@ -540,11 +540,11 @@ local function FollowPin(pin)
     if not continentID then
         return
     end
-    local name = pin.name or L["the flight path"]
+    local name = pin.name or L.RoadRoute.FlightPath
     -- A click on the flight path already followed stops following it.
     if following and following.continentID == continentID and Distance(x, y, following.x, following.y) < 5 then
         following = nil
-        Say(L["Stopped following the way to %s."]:format(name))
+        Say(L.RoadRoute.StoppedFollowingWayToN:format(name))
         ns.UpdateNearestFlightPath()
         return
     end
@@ -556,14 +556,14 @@ local function FollowPin(pin)
         return
     end
     local stop = FlightHubDB.followArrow
-        and (followed and L["Right-click the arrow for its menu, or click the flight path again to stop."]
-            or L["Right-click the box with the name for its menu, or click the flight path again to stop."])
-        or L["Click the flight path again to stop."]
+        and (followed and L.RoadRoute.RightClickArrowForIts
+            or L.RoadRoute.RightClickBoxWithName)
+        or L.RoadRoute.ClickFlightPathAgainTo
     if followed then
-        Say(L["Following the way to %s. %s"]:format(name, stop))
+        Say(L.RoadRoute.FollowingWayToNN:format(name, stop))
     else
-        Say(L["Following the way to %s, but there is no way to show yet: %s. %s"]:format(name,
-            NO_WAY_REASONS[status] or L["no road is drawn"], stop))
+        Say(L.RoadRoute.FollowingWayToNBut:format(name,
+            NO_WAY_REASONS[status] or L.RoadRoute.NoRoadIsDrawn, stop))
     end
 end
 

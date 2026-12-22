@@ -134,9 +134,9 @@ local function ShowTooltip(self)
             table.insert(names, addon.name)
         end
         GameTooltip:AddLine(table.concat(names, ", "))
-        GameTooltip:AddLine(L["Click to choose what the map shows."], 1, 1, 1)
+        GameTooltip:AddLine(L.Common.ClickToChooseWhatMap, 1, 1, 1)
     end
-    GameTooltip:AddLine(L["Shift and drag to move the button."], 1, 1, 1)
+    GameTooltip:AddLine(L.MapButton.ShiftAndDragToMove, 1, 1, 1)
     GameTooltip:Show()
 end
 

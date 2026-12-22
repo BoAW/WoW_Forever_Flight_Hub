@@ -1,5 +1,5 @@
 ## Interface: 16001
-## Version: 0.2.0
+## Version: 0.3.0
 ## Title: Flight Hub
 ## Author: Féone Hunt - EU - PVE
 ## Notes: Flight paths on the zone maps, and the way along the roads to the nearest ones. Options: /flighthub
@@ -13,6 +13,7 @@
 ## SavedVariables: FlightHubDB
 
 locales\locales.lua
+locales\enUS.lua
 locales\deDE.lua
 locales\frFR.lua
 locales\koKR.lua

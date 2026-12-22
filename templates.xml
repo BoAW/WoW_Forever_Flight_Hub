@@ -3,7 +3,8 @@
          each remove only their own pins (the map removes pins by template name). -->
     <Frame name="FlightHubFlightPointPinTemplate" inherits="FlightPointPinTemplate" virtual="true"/>
 
-    <!-- A row of plain, wrapping text in the settings list. The text is set in options.lua. -->
+    <!-- A row of plain, wrapping text in the settings list. The text is set in options.lua, which
+         also makes the row high enough for it; the text is only tied at the top, so it is never cut. -->
     <Frame name="FlightHubSettingsTextTemplate" virtual="true">
         <Size y="64"/>
         <Layers>
@@ -11,7 +12,7 @@
                 <FontString parentKey="Text" inherits="GameFontHighlight" justifyH="LEFT" justifyV="TOP">
                     <Anchors>
                         <Anchor point="TOPLEFT" x="37" y="-4"/>
-                        <Anchor point="RIGHT" x="-20"/>
+                        <Anchor point="TOPRIGHT" x="-20" y="-4"/>
                     </Anchors>
                 </FontString>
             </Layer>

@@ -7,6 +7,13 @@ local L = ns.L
 -- not straight at the flight path. Shift and drag moves it; a right-click opens its menu, to
 -- lock it, choose the size of the arrow and its text and the background colour, or stop.
 
+-- What the arrow shows under the name when there is no way, by the status of the followed way.
+local STATUS_TEXTS = {
+    OnAnotherContinent = L.Arrow.OnAnotherContinent,
+    NoRoadDrawnNearby = L.RoadRoute.NoRoadDrawnNearby,
+    NoRoadDrawnToHere = L.RoadRoute.NoRoadDrawnToHere,
+}
+
 local LOOK_AHEAD_YARDS = 40 -- the arrow points at the place this far ahead along the way
 -- The player is looked for only this far along the way from its start, which is where the
 -- player stood when it was worked out (at most a second ago). Farther on, a winding road can
@@ -95,10 +102,10 @@ local function Update(elapsed)
     if not followed then
         shownAngle = nil
         arrow:Hide()
-        distanceText:SetText(status and L[status] or "")
+        distanceText:SetText(status and STATUS_TEXTS[status] or "")
         return
     end
-    distanceText:SetText(L["%d yards"]:format(math.floor(followed.yards + 0.5)))
+    distanceText:SetText(L.Arrow.NYards:format(math.floor(followed.yards + 0.5)))
 
     local mapID, _, x, y = ns.PlayerPosition()
     local facing = GetPlayerFacing()
@@ -205,12 +212,12 @@ local function OpenSizeBox()
         if sizeBox.SetDontSavePosition then
             sizeBox:SetDontSavePosition(true)
         end
-        sizeBox.TitleText:SetText(L["Flight Hub arrow"])
-        sizeBox.arrowSlider = CreateSlider("FlightHubArrowSizeSlider", L["Arrow"], -52, ARROW_SIZE_MIN, ARROW_SIZE_MAX,
+        sizeBox.TitleText:SetText(L.Arrow.FlightHubArrow)
+        sizeBox.arrowSlider = CreateSlider("FlightHubArrowSizeSlider", L.Arrow.Arrow, -52, ARROW_SIZE_MIN, ARROW_SIZE_MAX,
             ArrowSize, function(value)
                 FlightHubDB.arrowSize = value
             end)
-        sizeBox.textSlider = CreateSlider("FlightHubArrowTextSizeSlider", L["Text"], -100, TEXT_SIZE_MIN, TEXT_SIZE_MAX,
+        sizeBox.textSlider = CreateSlider("FlightHubArrowTextSizeSlider", L.Arrow.Text, -100, TEXT_SIZE_MIN, TEXT_SIZE_MAX,
             TextSize, function(value)
                 FlightHubDB.arrowTextSize = value
             end)
@@ -255,15 +262,15 @@ end
 
 local function ShowMenu()
     MenuUtil.CreateContextMenu(frame, function(_, root)
-        root:CreateTitle(L["Flight Hub arrow"])
-        root:CreateButton(FlightHubDB.arrowLocked and L["Unlock"] or L["Lock"], function()
+        root:CreateTitle(L.Arrow.FlightHubArrow)
+        root:CreateButton(FlightHubDB.arrowLocked and L.Arrow.Unlock or L.Arrow.Lock, function()
             FlightHubDB.arrowLocked = not FlightHubDB.arrowLocked
         end)
         root:CreateDivider()
-        root:CreateButton(L["Size..."], OpenSizeBox)
-        root:CreateButton(L["Background colour..."], OpenColourPicker)
+        root:CreateButton(L.Arrow.Size, OpenSizeBox)
+        root:CreateButton(L.Arrow.BackgroundColour, OpenColourPicker)
         root:CreateDivider()
-        root:CreateButton(L["Stop following"], ns.StopFollowing)
+        root:CreateButton(L.Arrow.StopFollowing, ns.StopFollowing)
     end)
 end
 
@@ -328,11 +335,11 @@ function ns.SetupArrow()
     frame:SetScript("OnEnter", function()
         GameTooltip:SetOwner(frame, "ANCHOR_BOTTOM")
         GameTooltip:SetText("Flight Hub")
-        GameTooltip:AddLine(L["Points along the roads to the flight path you follow."], 1, 1, 1, true)
+        GameTooltip:AddLine(L.Arrow.PointsAlongRoadsToFlight, 1, 1, 1, true)
         if not FlightHubDB.arrowLocked then
-            GameTooltip:AddLine(L["Shift and drag to move it."], 1, 1, 1, true)
+            GameTooltip:AddLine(L.Arrow.ShiftAndDragToMove, 1, 1, 1, true)
         end
-        GameTooltip:AddLine(L["Right-click for its menu."], 1, 1, 1, true)
+        GameTooltip:AddLine(L.Arrow.RightClickForItsMenu, 1, 1, 1, true)
         GameTooltip:Show()
     end)
     frame:SetScript("OnLeave", function()

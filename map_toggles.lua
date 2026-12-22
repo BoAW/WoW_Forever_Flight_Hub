@@ -1,9 +1,10 @@
 -- The small box of checkboxes on the world map that Mini Tweaker and Flight Hub share, such as
 -- Routes and Nearest flight path. This same file is in each of them, and the newest version
 -- of it that is loaded is used. The box shows every checkbox of the addons installed, on the
--- world, continent and zone maps. It starts in the bottom left corner and can be moved with
--- Shift and drag; its place is kept in each addon's own saved data. The button in its top
--- right corner folds it up to a narrow title line and out again, so it is not in the way.
+-- world, continent and zone maps. It starts in the bottom left corner of the map and can be
+-- moved with Shift and drag, anywhere on the screen, also beside the map; its place is kept in
+-- each addon's own saved data. The button in its top right corner folds it up to a narrow
+-- title line and out again, so it is not in the way.
 --
 -- An addon registers with ForeverMapToggles:Register(addon), where addon has:
 --   name      the addon's name
@@ -19,7 +20,15 @@ local _, ns = ...
 local L = ns.L
 
 -- 3: the box's texts follow the game's language.
-local VERSION = 3
+-- 4: the box stays inside the map when it is folded out near an edge.
+-- 5: the box can be moved anywhere on the screen, also beside the map.
+-- 6: lower rows with smaller checkboxes and text, so the box takes less room.
+-- 7: the box is drawn above the map's frame and border.
+-- 8: the box is drawn above the windows beside the map too.
+-- 9: the box's layer is fixed, so the map does not set it back to its own.
+-- 10: the box is no longer a part of the map, so the map cannot set its layer; it is shown
+--     and hidden with the map, at the map's scale.
+local VERSION = 10
 
 local lib = _G.ForeverMapToggles
 if lib and lib.version >= VERSION then
@@ -29,10 +38,12 @@ lib = lib or { addons = {} }
 lib.version = VERSION
 _G.ForeverMapToggles = lib
 
-local ROW_HEIGHT = 24
+local ROW_HEIGHT = 18
+-- The checkbox texts, a size smaller than GameFontNormalSmall.
+local LABEL_FONT_SIZE = 9
 local PADDING = 4
 local FOLD_BUTTON_SIZE = 16
-local TITLE = L["Map options"]
+local TITLE = L.MapToggles.MapOptions
 
 local SHOWN_MAP_TYPES = {
     [Enum.UIMapType.World] = true,
@@ -102,6 +113,7 @@ local function Layout()
     else
         box:SetSize(box.fullWidth, box.fullHeight)
     end
+    lib.Place()
     for _, addon in pairs(lib.addons) do
         if addon.onSizeChanged then
             addon.onSizeChanged()
@@ -109,8 +121,48 @@ local function Layout()
     end
 end
 
--- Puts the box where it was kept, as a share of the map's width and height so it keeps its
--- place when the map changes size, or in the bottom left corner.
+-- The layers frames are drawn in, lowest first. The box is put one layer above the map, and at
+-- least in FULLSCREEN, so neither the map's own frame and border nor the windows beside the map
+-- (such as Mini Tweaker's Vendors window, in HIGH and DIALOG) cover it.
+local STRATA = { "BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN", "FULLSCREEN_DIALOG", "TOOLTIP" }
+local LOWEST_BOX_STRATA = 6 -- FULLSCREEN
+
+local function RaiseAboveMap(box)
+    local mapStrata = WorldMapFrame:GetFrameStrata()
+    for i, strata in ipairs(STRATA) do
+        if strata == mapStrata then
+            -- The game sets the map's layer on all its frames when the map is shown or changes
+            -- size, so the layer is fixed; it is loosened only while it is set here.
+            local fixable = box.SetFixedFrameStrata ~= nil
+            if fixable then
+                box:SetFixedFrameStrata(false)
+            end
+            box:SetFrameStrata(STRATA[math.min(math.max(i + 1, LOWEST_BOX_STRATA), #STRATA - 1)])
+            if fixable then
+                box:SetFixedFrameStrata(true)
+            end
+            return
+        end
+    end
+end
+
+-- The screen's width and height in the box's own units, which differ from the screen's
+-- when the map has another scale.
+local function ScreenSize(box)
+    local ratio = UIParent:GetEffectiveScale() / box:GetEffectiveScale()
+    return UIParent:GetWidth() * ratio, UIParent:GetHeight() * ratio
+end
+
+-- Keeps a centre inside 0 to size, so the whole box (half on each side) is inside.
+local function Clamp(value, half, size)
+    return math.min(math.max(value, half), math.max(size - half, half))
+end
+
+-- Puts the box where it was kept, or in the bottom left corner of the map. A place kept since
+-- version 5 is the centre of the box as a share of the screen (sx, sy, from the bottom left),
+-- so the box can stand beside the map; an older one is a share of the map (x, y, from the top
+-- left). A box moved while folded up grows around its centre when folded out, so it is pushed
+-- back inside here; the kept place is not changed, so it is back there when folded up again.
 function lib.Place()
     local box = lib.box
     if not box then
@@ -118,9 +170,19 @@ function lib.Place()
     end
     local container = WorldMapFrame.ScrollContainer
     local place = GetPlace()
+    -- The map's layer and scale can change when it is made larger or smaller.
+    RaiseAboveMap(box)
+    box:SetScale(WorldMapFrame:GetEffectiveScale() / UIParent:GetEffectiveScale())
+    local halfWidth, halfHeight = box:GetWidth() / 2, box:GetHeight() / 2
     box:ClearAllPoints()
-    if place then
-        box:SetPoint("CENTER", container, "TOPLEFT", place.x * container:GetWidth(), -place.y * container:GetHeight())
+    if place and place.sx then
+        local width, height = ScreenSize(box)
+        box:SetPoint("CENTER", UIParent, "BOTTOMLEFT",
+            Clamp(place.sx * width, halfWidth, width), Clamp(place.sy * height, halfHeight, height))
+    elseif place then
+        local width, height = container:GetSize()
+        box:SetPoint("CENTER", container, "TOPLEFT",
+            Clamp(place.x * width, halfWidth, width), -Clamp(place.y * height, halfHeight, height))
     else
         box:SetPoint("BOTTOMLEFT", container, "BOTTOMLEFT", 8, 8)
     end
@@ -145,7 +207,7 @@ function lib.Update()
     end
     local mapID = WorldMapFrame:GetMapID()
     local mapInfo = mapID and C_Map.GetMapInfo(mapID)
-    box:SetShown(mapInfo and SHOWN_MAP_TYPES[mapInfo.mapType] and #box.rows > 0 or false)
+    box:SetShown(WorldMapFrame:IsShown() and mapInfo and SHOWN_MAP_TYPES[mapInfo.mapType] and #box.rows > 0 or false)
     for _, row in ipairs(box.rows) do
         row.check:SetChecked(row.toggle.get() and true or false)
     end
@@ -155,7 +217,7 @@ local function ShowTooltip(toggle)
     GameTooltip:SetOwner(lib.box, "ANCHOR_RIGHT")
     GameTooltip:AddLine(toggle.label)
     GameTooltip:AddLine(toggle.tooltip, 1, 1, 1, true)
-    GameTooltip:AddLine(L["Shift and drag to move."], 1, 1, 1)
+    GameTooltip:AddLine(L.MapToggles.ShiftAndDragToMove, 1, 1, 1)
     GameTooltip:Show()
 end
 
@@ -163,23 +225,20 @@ local function HideTooltip()
     GameTooltip:Hide()
 end
 
--- Follows the cursor while the box is dragged, kept inside the map.
+-- Follows the cursor while the box is dragged, anywhere on the screen, also beside the map.
 local function CreateDragDriver(box)
-    local container = WorldMapFrame.ScrollContainer
     local driver = CreateFrame("Frame")
     driver:Hide()
     driver:SetScript("OnUpdate", function()
-        local left, top = container:GetLeft(), container:GetTop()
-        local width, height = container:GetSize()
-        if not (left and width > 0 and height > 0) then
+        local width, height = ScreenSize(box)
+        if not (width > 0 and height > 0) then
             return
         end
-        local scale = container:GetEffectiveScale()
+        local scale = box:GetEffectiveScale()
         local cursorX, cursorY = GetCursorPosition()
-        local halfWidth, halfHeight = box:GetWidth() / 2, box:GetHeight() / 2
-        local x = math.min(math.max(cursorX / scale - left, halfWidth), width - halfWidth)
-        local y = math.min(math.max(top - cursorY / scale, halfHeight), height - halfHeight)
-        SetPlace({ x = x / width, y = y / height })
+        local x = Clamp(cursorX / scale, box:GetWidth() / 2, width)
+        local y = Clamp(cursorY / scale, box:GetHeight() / 2, height)
+        SetPlace({ sx = x / width, sy = y / height })
         lib.Place()
     end)
     return driver
@@ -200,7 +259,7 @@ end
 
 local function CreateBox()
     local container = WorldMapFrame.ScrollContainer
-    local box = CreateFrame("Frame", nil, WorldMapFrame, "BackdropTemplate")
+    local box = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
     box:SetFrameLevel(container:GetFrameLevel() + 1000)
     box:EnableMouse(true)
     -- Light, like parchment, with dark text.
@@ -219,7 +278,7 @@ local function CreateBox()
     -- Between the checkboxes the box only says how to move it.
     box:SetScript("OnEnter", function()
         GameTooltip:SetOwner(box, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(L["Shift and drag to move."], 1, 1, 1)
+        GameTooltip:AddLine(L.MapToggles.ShiftAndDragToMove, 1, 1, 1)
         GameTooltip:Show()
     end)
     box:SetScript("OnLeave", HideTooltip)
@@ -241,7 +300,7 @@ local function CreateBox()
     end)
     fold:SetScript("OnEnter", function()
         GameTooltip:SetOwner(box, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(IsCollapsed() and L["Unfold the box"] or L["Fold the box up"])
+        GameTooltip:AddLine(IsCollapsed() and L.Common.UnfoldBox or L.Common.FoldBoxUp)
         GameTooltip:Show()
     end)
     fold:SetScript("OnLeave", HideTooltip)
@@ -249,8 +308,15 @@ local function CreateBox()
 
     hooksecurefunc(WorldMapFrame, "OnMapChanged", lib.Update)
     WorldMapFrame:HookScript("OnShow", lib.Update)
+    -- The map's layer may have changed while it was hidden.
+    WorldMapFrame:HookScript("OnShow", lib.Place)
+    WorldMapFrame:HookScript("OnHide", function()
+        box:Hide()
+    end)
     -- The map's size changes when it is made larger or smaller.
     container:HookScript("OnSizeChanged", lib.Place)
+    -- The screen's size in the interface's units changes with the UI scale.
+    UIParent:HookScript("OnSizeChanged", lib.Place)
 end
 
 -- Makes one row per checkbox, below one another, and sizes the box to fit them.
@@ -268,6 +334,8 @@ local function BuildRows()
         check:SetSize(ROW_HEIGHT, ROW_HEIGHT)
         check:SetPoint("TOPLEFT", box, "TOPLEFT", PADDING, -PADDING - (index - 1) * ROW_HEIGHT)
         local label = box:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        local font, _, flags = label:GetFont()
+        label:SetFont(font, LABEL_FONT_SIZE, flags)
         label:SetTextColor(0.1, 0.1, 0.1)
         label:SetText(toggle.label)
         label:SetPoint("LEFT", check, "RIGHT", 0, 1)
